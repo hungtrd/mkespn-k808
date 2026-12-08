@@ -140,12 +140,12 @@ Row 3: (  Knob  ) [     0 (c10)       ] [ . (c11)] [  (c5)  ]
 Đã xây dựng ứng dụng WebHID thuần HTML/CSS/ESM JavaScript (không cần build step) tại thư mục `web/`:
 - `web/protocol.mjs`: Triển khai giao thức K201/K808 qua WebHID (`sendFeatureReport(7, 7B)` / `receiveFeatureReport(7)`), ánh xạ đúng 13 nút vật lý theo `KBconfig.ini`, hỗ trợ đọc/ghi keymap, núm xoay, đèn RGB, macro (tự động cấp phát slot & vùng trống trong EEPROM 8 KB), kiểm chứng sau ghi và gửi chuỗi finalize để bàn phím hoạt động ngay không cần rút cắm.
 - `web/index.html`, `web/style.css`, `web/app.mjs`: Giao diện mô phỏng đúng layout vật lý K808 (hàng 1 `1–5`, hàng 2 `6–9` + `ENTER` 2u dọc, hàng 3 `Knob` + `0` 2u ngang + `.`), hỗ trợ tìm phím, tạo tổ hợp phím (macro), chỉnh núm xoay/RGB, Backup/Restore JSON và Reset mặc định K808.
-- **Trạng thái**: Chờ thử nghiệm kết nối & ghi thực tế trên trình duyệt Chromium.
+- **Trạng thái**: Đã kiểm chứng hoạt động ổn định trên MKESPN K808 thật; đã bổ sung GitHub Actions workflow `.github/workflows/deploy-pages.yml` để publish static page `web/` trực tiếp lên GitHub Pages (không cần backend).
 
 ---
 
 ## Các bước tiếp theo (Pending)
 
 - [x] **Step 4**: Xác định chính xác ánh xạ vật lý `col 0..13` ↔ vị trí phím trên mặt MKESPN K808.
-- [ ] **Step 5 (verify)**: Kiểm chứng kết nối, đọc, ghi phím/macro/núm xoay và khôi phục bằng WebHID App trên K808 thật.
+- [x] **Step 5**: Kiểm chứng WebHID App trên K808 thật và thiết lập CI/CD GitHub Pages.
 - [ ] **Step 6**: Xây dựng ứng dụng desktop bằng **Rust + GPUI** dùng chung đặc tả giao thức đã kiểm chứng.

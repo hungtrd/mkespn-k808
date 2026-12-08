@@ -27,3 +27,10 @@ python3 -m http.server 8080 -d web
 ```
 
 Sau đó mở trình duyệt tại `http://localhost:8080` và nhấn **Kết nối K808**.
+
+### Deploy lên GitHub Pages
+
+Workflow [.github/workflows/deploy-pages.yml](.github/workflows/deploy-pages.yml) tự động publish thư mục `web/` lên GitHub Pages khi push lên `main`/`master`:
+1. Push repo lên GitHub.
+2. Vào **Settings → Pages → Build and deployment → Source**, chọn **GitHub Actions**.
+3. Workflow sẽ tự chạy (hoặc chạy thủ công qua tab **Actions → Run workflow**).
