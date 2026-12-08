@@ -94,8 +94,49 @@ Thực hiện bằng `probe_k808.py --save`, bản backup lưu tại `backup_ini
 
 ---
 
+## Step 4: Giải nén tĩnh bộ cài K808 & Xác định chính xác ma trận phím
+
+Bằng Python chuẩn (`zipfile` + `lzma` RAW LZMA1 tại offset `zlb\x1a` = `0x33400`), đã giải nén tĩnh payload (10,464,569 bytes) của `MKESPN-K808带旋钮.[20250610].exe` mà không cần chạy file `.exe` hay cài `innoextract`.
+
+### Thông tin từ `[Init]`
+```ini
+KBCOMPANY_NAME=SHI XING SHENG
+KB_NAME=IST83025B-K210
+WindowName=MKESPN-K808
+RGB=1
+```
+
+### Bảng ánh xạ vật lý chính xác từ `[KBconfig]`
+Phát hiện quan trọng: **hàng 2 của ma trận đi ngược từ phải sang trái** (`ENTER` → `9` → `8` → `7` → `6`). Đối chiếu với EEPROM thực tế trên máy (cụm mũi tên chữ T ngược `Up=2`, `Left=6`, `Down=7`, `Right=8`) khớp 100%.
+
+Layout vật lý của **MKESPN K808** (12 phím + 1 núm xoay):
+```text
+Row 1: [ 1 (c0) ] [ 2 (c1) ] [ 3 (c2) ] [ 4 (c3) ] [ 5 (c4) ]
+Row 2: [ 6 (c9) ] [ 7 (c8) ] [ 8 (c7) ] [ 9 (c6) ] [ ENTER  ]
+Row 3: (  Knob  ) [     0 (c10)       ] [ . (c11)] [  (c5)  ]
+```
+
+| Cột EEPROM | Offset (`base+`) | Vị trí vật lý | Mặc định nhà máy (`KBconfig.ini`) | Giá trị hiện tại trên máy |
+|---:|---|---|---:|---|
+| `col 0` | `+0x48` | Phím `1` (Hàng 1, cột 1) | `30` (`0x1E` = `1`) | `0xA5` (Macro #0: `LCtrl+LShift+T`) |
+| `col 1` | `+0x50` | Phím `2` (Hàng 1, cột 2) | `31` (`0x1F` = `2`) | `0x52` (`Up`) |
+| `col 2` | `+0x58` | Phím `3` (Hàng 1, cột 3) | `32` (`0x20` = `3`) | `0xEB` (`led-brightness-down`) |
+| `col 3` | `+0x60` | Phím `4` (Hàng 1, cột 4) | `33` (`0x21` = `4`) | `0xEA` (`led-brightness-up`) |
+| `col 4` | `+0x68` | Phím `5` (Hàng 1, cột 5) | `34` (`0x22` = `5`) | `0xA6` (Macro #1: `RGui+LShift+X`) |
+| `col 5` | `+0x70` | Phím `ENTER` (2u dọc bên phải) | `40` (`0x28` = `Enter`) | `0xF1` (`Mouse Left Click`) |
+| `col 6` | `+0x78` | Phím `9` (Hàng 2, cột 4) | `38` (`0x26` = `9`) | `0xA7` (Macro #2: `RGui+LShift+M`) |
+| `col 7` | `+0x80` | Phím `8` (Hàng 2, cột 3) | `37` (`0x25` = `8`) | `0x4F` (`Right`) |
+| `col 8` | `+0x88` | Phím `7` (Hàng 2, cột 2) | `36` (`0x24` = `7`) | `0x51` (`Down`) |
+| `col 9` | `+0x90` | Phím `6` (Hàng 2, cột 1) | `35` (`0x23` = `6`) | `0x50` (`Left`) |
+| `col 10` | `+0x98` | Phím `0` (Hàng 3, 2u ngang) | `39` (`0x27` = `0`) | `0xC9` (`play-pause`) |
+| `col 11` | `+0xA0` | Phím `.` (Hàng 3, cột 4) | `53` (`0x35` = `` ` ``) | `0xD6` (`mute`) |
+| `col 12` | `+0xA8` | Nhấn núm xoay (Hàng 3, góc trái) | `244` (`0xF4` = `KBD Mode`) | `0xF4` (`KBD Mode`) |
+| `col 13` | `+0xB0` | Chân phụ / dự phòng | `233` (`0xE9` = `led-mode`) | `0xE9` (`led-mode`) |
+
+---
+
 ## Các bước tiếp theo (Pending)
 
-- [ ] **Step 4**: Xác định chính xác ánh xạ vật lý `col 0..13` ↔ vị trí phím trên mặt MKESPN K808 (bằng cách bung `KBconfig.ini`/`skin_main.ini` qua `innoextract` hoặc đối chiếu trực tiếp trên phím thật).
-- [ ] **Step 5**: Thử nghiệm ghi 1 phím an toàn và khôi phục lại từ `backup_initial.json` để xác nhận quy trình ghi EEPROM + finalize trên K808.
-- [ ] **Step 6**: Xây dựng công cụ keymap hoàn chỉnh cho K808 (WebHID và/hoặc Python CLI) hỗ trợ gán phím, macro, media, núm xoay, RGB và backup/restore.
+- [x] **Step 4**: Xác định chính xác ánh xạ vật lý `col 0..13` ↔ vị trí phím trên mặt MKESPN K808.
+- [ ] **Step 5**: Xây dựng WebHID Configurator cho MKESPN K808 (`web/`) và kiểm chứng thực tế đọc/ghi EEPROM trên bàn phím thật.
+- [ ] **Step 6**: Xây dựng ứng dụng desktop bằng **Rust + GPUI** dùng chung đặc tả giao thức đã kiểm chứng.
