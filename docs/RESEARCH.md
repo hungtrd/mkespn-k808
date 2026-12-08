@@ -1,0 +1,101 @@
+# Nhật ký điều tra & Reverse-Engineering: MKESPN K808
+
+Tài liệu này ghi lại toàn bộ quá trình điều tra phần cứng, giao thức USB HID và cấu trúc EEPROM của macro pad **MKESPN K808** trên Linux, nhằm mục tiêu xây dựng công cụ keymap riêng (CLI / WebHID) thay thế phần mềm Windows của hãng.
+
+---
+
+## Step 1: Nhận diện phần cứng qua USB & Linux HID
+
+- **Thiết bị phát hiện tại**: `/sys/bus/usb/devices/1-7`
+- **VID:PID**: `30fa:2350` (`bcdDevice: 0100`)
+- **Manufacturer / Product**: `INSTANT` / `USB Keyboard` (Wuxi Instant Microelectronics)
+- **Các USB Interface**:
+  - `1-7:1.0` (`bInterfaceClass=03, SubClass=01, Protocol=01`, EP `0x81`, maxPacket 8B) → `/dev/hidraw9` (Boot Keyboard chuẩn, report descriptor 65 byte)
+  - `1-7:1.1` (`bInterfaceClass=03, SubClass=00, Protocol=02`, EP `0x82`, maxPacket 8B) → `/dev/hidraw10` (report descriptor 297 byte), bao gồm:
+    - Report ID `0x01`: Consumer Control (Media keys)
+    - Report ID `0x02`: System Control
+    - Report ID `0x03..0x05`, `0x08`: NKRO / Keyboard
+    - Report ID `0x09`: Mouse
+    - Report ID `0x06`: Vendor Input (`Usage Page 0xFF00`, Usage `0x01`, 2 bytes)
+    - Report ID `0x07`: **Vendor Feature Report** (`Usage Page 0xFF01`, Usage `0x01`, 7 bytes payload + 1 byte Report ID = **8 bytes**) — kênh cấu hình thiết bị.
+
+### Kết luận về MCU & khả năng hỗ trợ QMK/VIA
+- Họ sản phẩm `30fa:2350` (MKESPN K808, K810, Adventurer K812) sử dụng MCU **Wuxi Instant IST83025B / K201** (kiến trúc nhân **8051**, bootloader HID-ISP `30fa:2330`) kết hợp EEPROM ngoài **AT24C64N** (8,192 bytes).
+- **Không thể nạp QMK / VIA / VIAL** vì QMK không hỗ trợ nhân 8051 và firmware/datasheet nội bộ chip là đóng.
+- **Hướng đi chọn**: Đọc/ghi trực tiếp vào EEPROM cấu hình qua kênh HID Feature Report `0x07` trên interface `0xFF01`, xây dựng công cụ keymap riêng chạy trên Linux / trình duyệt (WebHID).
+
+---
+
+## Step 2: Nghiên cứu giao thức HID tham khảo
+
+Đối chiếu từ 2 dự án mã nguồn mở cùng nền tảng `30fa:2350` (Instant K201 / IST83025B):
+1. `skrtk98/MKESPN-K810-keyboard`: Giải mã đầy đủ giao thức đọc/ghi EEPROM, bảng phím, núm xoay, macro, LED RGB từ bộ cài Windows `Gaming Keyboard.exe` của MKESPN K810, kèm Python CLI và WebHID.
+2. `CharlesMod/adventurer-k812-ist83025b`: Tài liệu về chip IST83025B, cấu trúc file cấu hình `KBconfig.ini` và các hành vi đặc thù (Game Mode, macro).
+
+### Tóm tắt giao thức HID Report `0x07` (8 bytes)
+| Offset | Ý nghĩa |
+|---:|---|
+| `0` | `0x07` (Report ID) |
+| `1` | `0x18` (command family; ngoài ra `0x09` mở ghi, `0x20` thoát chế độ cấu hình) |
+| `2` | Operation (`0x03`: stage, `0x00`: commit read/end, `0x05`: fetch byte, `0x09`: commit write, `0x01`: end block, `0x11`: finalize apply) |
+| `3` | Byte index trong block (0..7) |
+| `4..5` | Địa chỉ EEPROM (little-endian, 0x0000..0x1FFF) |
+| `6` | Giá trị byte cần stage (khi ghi) |
+| `7` | `length - 1` |
+
+- **Metadata**: `GET_FEATURE(report=7, len=16)` trả về 16 byte; 2 byte cuối `[14:16]` (little-endian) là địa chỉ nền cấu hình (`base`).
+- **Đọc EEPROM**: Thực hiện theo từng chunk **tối đa 8 byte** (buffer nội bộ chip lặp lại nếu đọc >8 byte trong 1 block).
+- **Kết thúc phiên đọc/ghi**: Phải gửi chuỗi finalize (`07 18 11 ...` → 10ms → `07 18 00 ...` → `07 20 00 ...` → 10ms) để bàn phím khôi phục nhận phím vật lý mà không cần rút cắm USB.
+
+---
+
+## Step 3: Cấp quyền Linux `hidraw` & Đọc kiểm chứng EEPROM của K808
+
+### Vấn đề udev rule đã gặp & cách khắc phục
+- Ban đầu đặt rule ở `/etc/udev/rules.d/99-mkespn-k808.rules` với `TAG+="uaccess"`, file `/dev/hidraw10` đổi mode sang `0660` nhưng không gắn ACL cho user thường vì `73-seat-late.rules` của systemd-udev chạy ở số thứ tự `73` (trước `99`).
+- **Khắc phục**: Đổi tên thành `/etc/udev/rules.d/70-mkespn-k808.rules`:
+  ```udev
+  KERNEL=="hidraw*", ATTRS{idVendor}=="30fa", ATTRS{idProduct}=="2350", MODE="0660", TAG+="uaccess"
+  ```
+  Sau khi reload & trigger udev, user thường truy cập đọc/ghi `/dev/hidraw10` thành công.
+
+### Kết quả đọc thực tế trên MKESPN K808 (Read-only)
+Thực hiện bằng `probe_k808.py --save`, bản backup lưu tại `backup_initial.json`:
+
+- **Metadata (16B)**: `07 00 c0 c0 ca 01 02 0b 01 02 64 02 28 01 e0 00`
+- **Header EEPROM (`0x00D0..0x00DF`)**: `e1 1e e0 00 f0 0f 00 00 ff ff ff ff ff ff ff ff`
+  - Magic `0x1EE1` + `base = 0x00E0` — **khớp hoàn toàn** với giao thức K201 / K810.
+- **Vùng cấu hình (`0x00E0`, 248 bytes = `0xF8`)**:
+  - Control block (`+0x00..0x07`): `c0 f0 bf 0f 1f ff 00 f0`
+  - Macro table pointer (`+0x1E..+0x1F`): `0x01D8` (`base + 0xF8`)
+  - Wheel byte (`+0x20`): `0x01` → Xoay lên = `0` (`volume-up`), Xoay xuống = `1` (`volume-down`).
+- **Ma trận phím (`+0x48..+0xE7`, 20 cột × 8 hàng, column-major)**:
+  Phát hiện **14 cột** có dữ liệu khác `0xFF` (tất cả ở `row 0`):
+
+| Cột | Offset | Mã hex | Chức năng hiện tại |
+|---:|---|---|---|
+| `col 0` | `+0x48` | `0xA5` | Macro #0 (`0x0240`, mode=2 while-held): `LCtrl + LShift + T` |
+| `col 1` | `+0x50` | `0x52` | `Up` |
+| `col 2` | `+0x58` | `0xEB` | `led-brightness-down` |
+| `col 3` | `+0x60` | `0xEA` | `led-brightness-up` |
+| `col 4` | `+0x68` | `0xA6` | Macro #1 (`0x0250`, mode=0 repeat): `RGui + LShift + X` |
+| `col 5` | `+0x70` | `0xF1` | `Mouse Left Click` |
+| `col 6` | `+0x78` | `0xA7` | Macro #2 (`0x0260`, mode=0 repeat): `RGui + LShift + M` |
+| `col 7` | `+0x80` | `0x4F` | `Right` |
+| `col 8` | `+0x88` | `0x51` | `Down` |
+| `col 9` | `+0x90` | `0x50` | `Left` |
+| `col 10` | `+0x98` | `0xC9` | `play-pause` |
+| `col 11` | `+0xA0` | `0xD6` | `mute` |
+| `col 12` | `+0xA8` | `0xF4` | `KBD Mode` (nút nhấn núm xoay) |
+| `col 13` | `+0xB0` | `0xE9` | `led-mode` |
+
+- **Kiểm tra bộ cài Windows của hãng** (`K808 drive 201.zip`, không commit vào repo):
+  - Bên trong chứa `MKESPN-K808带旋钮.[20250610].exe` (6,300,691 bytes), định dạng `Inno Setup Setup Data (5.5.7) (u)` — cùng ngày build `20250610` với bộ cài K810.
+
+---
+
+## Các bước tiếp theo (Pending)
+
+- [ ] **Step 4**: Xác định chính xác ánh xạ vật lý `col 0..13` ↔ vị trí phím trên mặt MKESPN K808 (bằng cách bung `KBconfig.ini`/`skin_main.ini` qua `innoextract` hoặc đối chiếu trực tiếp trên phím thật).
+- [ ] **Step 5**: Thử nghiệm ghi 1 phím an toàn và khôi phục lại từ `backup_initial.json` để xác nhận quy trình ghi EEPROM + finalize trên K808.
+- [ ] **Step 6**: Xây dựng công cụ keymap hoàn chỉnh cho K808 (WebHID và/hoặc Python CLI) hỗ trợ gán phím, macro, media, núm xoay, RGB và backup/restore.

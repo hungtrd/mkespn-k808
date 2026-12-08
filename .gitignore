@@ -1,0 +1,9 @@
+# Vendor binaries / archives (do not redistribute)
+*.zip
+*.exe
+extracted/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
