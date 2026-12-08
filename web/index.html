@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>MKESPN K808 — WebHID Configurator</title>
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <h1>MKESPN K808</h1>
+      <span class="badge">30FA:2350 · WebHID</span>
+    </div>
+    <div class="toolbar">
+      <button id="btn-connect" class="btn primary">Kết nối K808</button>
+      <button id="btn-reload" class="btn" disabled>Đọc lại</button>
+      <button id="btn-apply" class="btn success" disabled>Lưu xuống K808</button>
+      <button id="btn-discard" class="btn" disabled>Hủy thay đổi</button>
+      <button id="btn-factory" class="btn" disabled>Mặc định K808</button>
+      <button id="btn-backup" class="btn" disabled>Tải Backup</button>
+      <label class="btn file-btn" id="lbl-restore">
+        Khôi phục
+        <input id="input-restore" type="file" accept=".json" disabled hidden />
+      </label>
+    </div>
+  </header>
+
+  <div id="status-bar" class="status-bar">
+    <span id="status-text">Chưa kết nối. Nhấn "Kết nối K808" (dùng Chrome / Chromium / Brave).</span>
+    <div class="progress-wrap" id="progress-wrap" hidden>
+      <div class="progress-bar" id="progress-bar"></div>
+    </div>
+  </div>
+
+  <main class="workspace">
+    <section class="board-panel">
+      <div class="pad-case" id="pad-case">
+        <!-- Keys rendered by app.mjs matching exact K808 physical layout -->
+      </div>
+
+      <div class="knob-row">
+        <div class="card compact">
+          <h3>Núm xoay (Encoder)</h3>
+          <div class="form-grid">
+            <label>
+              <span>Xoay lên / Phải (CW)</span>
+              <select id="wheel-up" disabled></select>
+            </label>
+            <label>
+              <span>Xoay xuống / Trái (CCW)</span>
+              <select id="wheel-down" disabled></select>
+            </label>
+          </div>
+        </div>
+
+        <div class="card compact">
+          <h3>Đèn nền RGB</h3>
+          <div class="form-grid three">
+            <label>
+              <span>Chế độ</span>
+              <select id="rgb-mode" disabled></select>
+            </label>
+            <label>
+              <span>Độ sáng (0–6)</span>
+              <input id="rgb-brightness" type="range" min="0" max="6" value="3" disabled />
+            </label>
+            <label>
+              <span>Tốc độ (0–6)</span>
+              <input id="rgb-speed" type="range" min="0" max="6" value="3" disabled />
+            </label>
+          </div>
+        </div>
+      </div>
+
+      <div class="card log-card">
+        <div class="log-head">
+          <h3>Nhật ký</h3>
+          <button id="btn-clear-log" class="btn small">Xóa</button>
+        </div>
+        <pre id="log-output" class="log-output"></pre>
+      </div>
+    </section>
+
+    <aside class="editor-panel">
+      <div class="card">
+        <div class="editor-header">
+          <div>
+            <div class="eyebrow">Phím đang chọn</div>
+            <h2 id="sel-title">Chưa chọn phím</h2>
+          </div>
+          <div id="sel-current" class="pill">—</div>
+        </div>
+
+        <div class="tabs">
+          <button class="tab active" data-tab="single">Phím đơn / Media / LED</button>
+          <button class="tab" data-tab="shortcut">Tổ hợp phím (Macro)</button>
+        </div>
+
+        <div id="tab-single" class="tab-body">
+          <input id="key-search" type="search" placeholder="Tìm phím (vd: F13, Ctrl, Mute, Copy, Enter...)" disabled />
+          <div id="key-palette" class="key-palette"></div>
+        </div>
+
+        <div id="tab-shortcut" class="tab-body" hidden>
+          <p class="hint">
+            Tạo nhanh tổ hợp phím (ví dụ <code>Ctrl + Shift + T</code>, <code>Super + Shift + M</code>).
+            App sẽ tự đọc toàn bộ EEPROM 8 KB khi lưu macro để bảo vệ các macro đang có.
+          </p>
+          <div class="mod-row">
+            <label class="chip"><input type="checkbox" value="224" class="mod-chk" /> L-Ctrl</label>
+            <label class="chip"><input type="checkbox" value="225" class="mod-chk" /> L-Shift</label>
+            <label class="chip"><input type="checkbox" value="226" class="mod-chk" /> L-Alt</label>
+            <label class="chip"><input type="checkbox" value="227" class="mod-chk" /> L-Super</label>
+            <label class="chip"><input type="checkbox" value="231" class="mod-chk" /> R-Super</label>
+          </div>
+          <div class="form-grid">
+            <label>
+              <span>Phím chính</span>
+              <select id="macro-key" disabled></select>
+            </label>
+            <label>
+              <span>Chế độ lặp</span>
+              <select id="macro-mode" disabled>
+                <option value="repeat">1 lần (Repeat x1)</option>
+                <option value="while-held">Lặp khi giữ (While held)</option>
+                <option value="until-click">Lặp đến khi bấm lại</option>
+              </select>
+            </label>
+          </div>
+          <button id="btn-set-macro" class="btn primary full" disabled>Gán tổ hợp cho phím này</button>
+          <div id="macro-preview" class="macro-preview"></div>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <script type="module" src="./app.mjs"></script>
+</body>
+</html>

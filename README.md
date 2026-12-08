@@ -17,3 +17,13 @@ sudo udevadm trigger --subsystem-match=hidraw
 ```bash
 python3 probe_k808.py --save
 ```
+
+## 3. Chạy WebHID Configurator
+
+WebHID yêu cầu chạy trên `http://localhost` (hoặc HTTPS) bằng trình duyệt nhân Chromium (Chrome / Chromium / Brave / Edge):
+
+```bash
+python3 -m http.server 8080 -d web
+```
+
+Sau đó mở trình duyệt tại `http://localhost:8080` và nhấn **Kết nối K808**.
