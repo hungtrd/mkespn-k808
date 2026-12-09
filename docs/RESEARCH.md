@@ -175,7 +175,11 @@ Row 3: (  Knob  ) [     0 (c10)       ] [ . (c11)] [  (c5)  ]
     - `col 12` (`0x0080`): `0xF4` (`KBD Mode` — nhấn núm xoay để chuyển đổi giữa **Normal Mode** và **Game/Custom Mode**)
     - `col 13` (`0x0088`): `0xE9` (`LED Mode`)
 - **Ý nghĩa**: K808 thực chất lưu **2 bảng keymap độc lập trên EEPROM** (Normal Mode tại `0x0020` và Game/Custom Mode tại `0x0128`), chuyển nhanh bằng nút `KBD Mode` (`0xF4`). Theo tài liệu IST83025B, Normal Mode không chạy macro mà chỉ dùng phím đơn/media/LED/chuột.
-- **Cần kiểm chứng thêm**: Thử ghi an toàn 1 byte ở `0x0020` (rồi hoàn nguyên ngay) để xác nhận firmware có cho phép ghi vùng `< 0x00E0` qua lệnh `07 09 41` không (và không có checksum khóa vùng này).
+- **Kết quả kiểm chứng thực tế trên K808**:
+  - Đã thử ghi 1 block tại `0x0020` (`0x59` `KP 1` → `0x68` `F13`) theo đúng quy trình `07 09 41` → `write_block` → `07 18 11` → `07 18 00`, sau đó đọc kiểm chứng và hoàn nguyên về `0x59`.
+  - **Xác nhận: Normal Mode (`0x0020..0x00BF`) GHI ĐƯỢC 100% qua HID Report `0x07`**, không bị write-protect!
+  - **Lưu ý giao thức phát hiện thêm**: Không gửi lệnh thoát `07 20 00` trước khi đọc lại kiểm chứng (nếu gửi sớm, lần đọc ngay sau đó có thể trả `00 00`); chỉ gửi `07 20 00` ở cuối phiên sau khi đọc verify xong.
+  - **Kết luận**: MKESPN K808 có **2 layer phần cứng hoàn chỉnh có thể sửa trực tiếp trên EEPROM** (Normal Mode tại `0x0020` cho phím đơn/media/LED/chuột; Game/Custom Mode tại `0x0128` cho cả phím đơn & macro), chuyển đổi tức thì bằng nút nhấn núm xoay `KBD Mode` (`0xF4`). Vùng `0x0000..0x001F` vẫn tuyệt đối cấm ghi.
 
 ---
 
