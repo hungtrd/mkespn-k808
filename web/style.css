@@ -817,6 +817,30 @@ button, input, select {
   white-space: nowrap;
 }
 
+/* KBD Mode layer validation notice */
+.kbd-mode-notice {
+  margin-top: 14px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  font-size: 13.5px;
+  line-height: 1.45;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+.kbd-mode-notice svg { width: 18px; height: 18px; flex-shrink: 0; margin-top: 1px; }
+.kbd-mode-notice.is-warn {
+  background: var(--warn-bg);
+  border: 1px solid var(--warn-border);
+  color: var(--warn-text);
+}
+.kbd-mode-notice.is-block {
+  background: var(--danger-bg);
+  border: 1px solid var(--danger-border);
+  color: var(--danger-text);
+}
+.kbd-mode-notice.is-block strong { color: var(--danger); }
+
 /* Draft status bar under stage */
 .draft-bar {
   margin-top: 16px;

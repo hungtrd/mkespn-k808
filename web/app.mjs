@@ -31,6 +31,8 @@ import {
 const $ = id => document.getElementById(id);
 
 const CHECK_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>`;
+const WARN_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>`;
+const KBD_MODE_CODE = 0xf4;
 
 const CAP_CLASS = {
   green: 'cap-green',
@@ -235,6 +237,51 @@ function getDirtySummary() {
   return items;
 }
 
+/**
+ * Validate KBD Mode (0xF4) layer-switch key presence across Game & Normal layers.
+ * - Missing on either layer -> 'block' (prevents saving/writing)
+ * - Present on both, but no overlapping key position -> 'warn' (soft warning, save allowed)
+ * - Overlapping key position on both -> 'ok'
+ */
+function validateKbdMode() {
+  if (!state.draftData || !state.draftNormalData) return { status: 'ok', message: '' };
+  const gameIds = [];
+  const normalIds = [];
+  for (const ctrl of K808_CONTROLS) {
+    const gameIsMacro = state.pendingMacros.has(ctrl.id);
+    if (!gameIsMacro && state.draftData[controlOffset(ctrl.id)] === KBD_MODE_CODE) {
+      gameIds.push(ctrl.id);
+    }
+    if (state.draftNormalData[normalControlOffset(ctrl.id)] === KBD_MODE_CODE) {
+      normalIds.push(ctrl.id);
+    }
+  }
+
+  const fmtList = ids => ids.map(id => id === 'knob_press' ? 'KNOB' : `Phím ${CONTROL_BY_ID[id].label}`).join(', ');
+
+  if (gameIds.length === 0 || normalIds.length === 0) {
+    const missing = [];
+    if (gameIds.length === 0) missing.push('Game Mode');
+    if (normalIds.length === 0) missing.push('Normal Mode');
+    return {
+      status: 'block',
+      title: `Không thể lưu: thiếu nút KBD Mode ở ${missing.join(' và ')}`,
+      message: 'Cần gán phím KBD Mode (Chuột & đặc biệt → KBD Mode) cho ít nhất 1 nút ở cả 2 layer để tránh bị kẹt không chuyển lại được.',
+    };
+  }
+
+  const hasCommon = gameIds.some(id => normalIds.includes(id));
+  if (!hasCommon) {
+    return {
+      status: 'warn',
+      title: 'Vị trí nút KBD Mode không trùng nhau giữa 2 layer',
+      message: `Game Mode: ${fmtList(gameIds)} · Normal Mode: ${fmtList(normalIds)}. Bạn vẫn có thể lưu, nhưng nên đặt cùng 1 vị trí để dễ bấm chuyển qua lại.`,
+    };
+  }
+
+  return { status: 'ok', message: '' };
+}
+
 function countUsedMacroSlots() {
   if (!state.draftData) return 0;
   const used = new Set();
@@ -324,10 +371,26 @@ function renderConnectionChrome() {
   $('btn-connect').disabled = !webHidOk || state.connState === 'connecting';
   $('btn-connect-stage').disabled = !webHidOk || state.connState === 'connecting';
 
+  const kbdCheck = validateKbdMode();
+  const saveBlocked = kbdCheck.status === 'block';
+
   $('btn-discard').disabled = !hasDraft || dirtyCount === 0 || state.writing;
-  $('btn-save').disabled = !isConn || dirtyCount === 0 || state.writing;
+  $('btn-save').disabled = !isConn || dirtyCount === 0 || state.writing || saveBlocked;
+  $('btn-save').title = saveBlocked ? kbdCheck.title : '';
   $('save-count').hidden = dirtyCount === 0;
   $('save-count').textContent = String(dirtyCount);
+
+  // KBD Mode validation banner
+  const noticeEl = $('kbd-mode-notice');
+  if (hasDraft && kbdCheck.status !== 'ok') {
+    noticeEl.hidden = false;
+    noticeEl.className = `kbd-mode-notice ${kbdCheck.status === 'block' ? 'is-block' : 'is-warn'}`;
+    noticeEl.setAttribute('role', kbdCheck.status === 'block' ? 'alert' : 'status');
+    noticeEl.innerHTML = `${WARN_SVG}<div><strong>${escapeHtml(kbdCheck.title)}.</strong> ${escapeHtml(kbdCheck.message)}</div>`;
+  } else {
+    noticeEl.hidden = true;
+    noticeEl.innerHTML = '';
+  }
 
   // Menu items
   $('menu-reload').disabled = !isConn || state.writing;
@@ -948,6 +1011,12 @@ async function reloadFromDevice({ preserveDraft = false } = {}) {
 
 async function saveToDevice() {
   if (!state.dev || !state.deviceState || !state.draftData || state.writing) return;
+  const kbdCheck = validateKbdMode();
+  if (kbdCheck.status === 'block') {
+    addLog(`${kbdCheck.title}. Đã chặn thao tác ghi EEPROM.`, 'WARN');
+    showErrorAlert(kbdCheck.title, kbdCheck.message);
+    return;
+  }
   hideErrorAlert();
   hideToast();
   state.writing = true;

@@ -183,6 +183,7 @@ Row 3: (  Knob  ) [     0 (c10)       ] [ . (c11)] [  (c5)  ]
 - **Tích hợp vào WebHID (`web/`)**:
   - Cập nhật `web/protocol.mjs` để đọc/ghi và kiểm chứng song song Normal Mode (`0x0020..0x00BF`), kèm guard chặn cứng mọi thao tác ghi vào vùng header `0x0000..0x001F`.
   - Thêm bộ chuyển layer `Game Mode` ↔ `Normal Mode` (kèm chấm dirty từng layer), tự khóa tab Tổ hợp phím khi ở Normal Mode, lưu/khôi phục cả 2 layer trong Backup JSON, và kiểm thử tự động thành công trên Chromium (CDP).
+  - Thêm cơ chế kiểm tra an toàn nút chuyển layer **`KBD Mode` (`0xF4`)**: thiếu `KBD Mode` ở bất kỳ layer nào sẽ hiện cảnh báo đỏ và **chặn hoàn toàn thao tác Lưu/Ghi EEPROM**; nếu cả 2 layer đều có `KBD Mode` nhưng khác vị trí phím sẽ hiện warning vàng nhẹ và vẫn cho lưu. Đã verify cả 3 trạng thái trên Chromium.
 
 ---
 
