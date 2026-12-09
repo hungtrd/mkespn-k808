@@ -159,6 +159,26 @@ Row 3: (  Knob  ) [     0 (c10)       ] [ . (c11)] [  (c5)  ]
 
 ---
 
+## Step 6: Điều tra vùng EEPROM đầu (`0x0000..0x00DF`) — Phát hiện bảng keymap Normal Mode
+
+Đọc chỉ-đọc (read-only) 224 byte đầu tiên của EEPROM trên MKESPN K808:
+
+- **`0x0000..0x001F` (32 bytes — Factory Header, TUYỆT ĐỐI KHÔNG GHI ĐÈ)**:
+  - Chứa PID/VID (`50 23 fa 30` = `30FA:2350` tại `0x0003..0x0006`) và con trỏ nền Game/Custom Mode (`e0 00` = `0x00E0` tại `0x001C..0x001D`).
+- **`0x0020..0x00BF` (160 bytes — Bảng keymap Normal Mode, 20 cột × 8 hàng)**:
+  - Có **cùng cấu trúc column-major** như Game/Custom Mode (`0x0128..0x01C7`), hiện chứa layout Numpad gốc:
+    - `col 0..4` (`0x0020..0x0040`): `0x59..0x5D` (`KP 1` .. `KP 5`)
+    - `col 5` (`0x0048`): `0x58` (`KP Enter`)
+    - `col 6..9` (`0x0050..0x0068`): `0x61, 0x60, 0x5F, 0x5E` (`KP 9, KP 8, KP 7, KP 6` — hàng 2 đi ngược)
+    - `col 10` (`0x0070`): `0x62` (`KP 0`)
+    - `col 11` (`0x0078`): `0x63` (`KP .`)
+    - `col 12` (`0x0080`): `0xF4` (`KBD Mode` — nhấn núm xoay để chuyển đổi giữa **Normal Mode** và **Game/Custom Mode**)
+    - `col 13` (`0x0088`): `0xE9` (`LED Mode`)
+- **Ý nghĩa**: K808 thực chất lưu **2 bảng keymap độc lập trên EEPROM** (Normal Mode tại `0x0020` và Game/Custom Mode tại `0x0128`), chuyển nhanh bằng nút `KBD Mode` (`0xF4`). Theo tài liệu IST83025B, Normal Mode không chạy macro mà chỉ dùng phím đơn/media/LED/chuột.
+- **Cần kiểm chứng thêm**: Thử ghi an toàn 1 byte ở `0x0020` (rồi hoàn nguyên ngay) để xác nhận firmware có cho phép ghi vùng `< 0x00E0` qua lệnh `07 09 41` không (và không có checksum khóa vùng này).
+
+---
+
 ## Các bước tiếp theo (Pending)
 
 - [x] **Step 4**: Xác định chính xác ánh xạ vật lý `col 0..13` ↔ vị trí phím trên mặt MKESPN K808.
