@@ -142,6 +142,17 @@ Row 3: (  Knob  ) [     0 (c10)       ] [ . (c11)] [  (c5)  ]
 - `web/index.html`, `web/style.css`, `web/app.mjs`: Giao diện mô phỏng đúng layout vật lý K808 (hàng 1 `1–5`, hàng 2 `6–9` + `ENTER` 2u dọc, hàng 3 `Knob` + `0` 2u ngang + `.`), hỗ trợ tìm phím, tạo tổ hợp phím (macro), chỉnh núm xoay/RGB, Backup/Restore JSON và Reset mặc định K808.
 - **Trạng thái**: Đã kiểm chứng hoạt động ổn định trên MKESPN K808 thật; đã bổ sung GitHub Actions workflow `.github/workflows/deploy-pages.yml` để publish static page `web/` trực tiếp lên GitHub Pages (không cần backend).
 
+### Các vấn đề gặp phải & lưu ý kỹ thuật quan trọng (dùng lại cho bản Rust + GPUI)
+1. **udev rule đặt tên `99-` không kích hoạt `uaccess`**: `73-seat-late.rules` của systemd-udev chạy ở thứ tự `73`, nên rule cấp quyền `TAG+="uaccess"` phải đặt số nhỏ hơn `73` (đã dùng `70-mkespn-k808.rules`).
+2. **Buffer đọc EEPROM của chip lặp lại sau mỗi 8 byte**: Khi thử đọc 16 byte liên tiếp bằng 1 lệnh `read_block(0xD0, 16)`, dữ liệu 8 byte đầu bị lặp lại 2 lần. Mọi thao tác đọc EEPROM phải chia theo từng chunk **tối đa 8 byte**.
+3. **Bắt buộc ghi lại Control Block 8 byte đầu (`base + 0..7`) khi Apply**: Kể cả khi 8 byte này không đổi, vẫn phải gửi lại sau lệnh mở ghi `07 09 41` để firmware nhận cấu hình mới ngay lập tức.
+4. **Bắt buộc gửi chuỗi finalize sau mỗi phiên đọc/ghi**: Thiếu chuỗi `07 18 11` → `07 18 00` → `07 20 00` sẽ khiến phím vật lý và núm xoay bị tạm dừng cho tới khi rút cắm USB.
+5. **Khác biệt WebHID so với Linux `hidraw` `ioctl`**:
+   - WebHID `sendFeatureReport(7, data)` truyền **7 byte** payload (không kèm Report ID ở byte 0), trong khi `receiveFeatureReport(7)` trả về **8 byte** (byte 0 là Report ID `0x07`, byte 1 là dữ liệu đọc được).
+   - WebHID không cho đọc Feature Report dài 16 byte như `ioctl(HIDIOCGFEATURE)` (vì descriptor khai báo 8 byte), nên WebHID lấy `base` bằng cách đọc trực tiếp 8 byte header tại địa chỉ EEPROM `0x00D0`.
+6. **Hàng 2 ma trận phím nối ngược từ phải sang trái**: `ENTER=col5, 9=col6, 8=col7, 7=col8, 6=col9` — đã xác nhận từ `KBconfig.ini` và EEPROM thực tế.
+7. **CI/CD GitHub Pages báo `HttpError: Not Found`**: Cần bật **Settings → Pages → Source: GitHub Actions** (và repo phải là **Public** nếu dùng tài khoản GitHub Free).
+
 ---
 
 ## Các bước tiếp theo (Pending)
