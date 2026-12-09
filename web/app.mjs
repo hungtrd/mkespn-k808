@@ -5,6 +5,8 @@ import {
   EEPROM_SIZE,
   KEYMAP_OFFSET,
   WHEEL_OFFSET,
+  NORMAL_KEYMAP_ADDR,
+  NORMAL_KEYMAP_SIZE,
   K808_CONTROLS,
   CONTROL_BY_ID,
   WHEEL_ACTIONS,
@@ -13,6 +15,7 @@ import {
   MACRO_CODES,
   K808Device,
   controlOffset,
+  normalControlOffset,
   keyLabel,
   wheelValue,
   setWheel,
@@ -101,9 +104,11 @@ const isDemoMode = new URLSearchParams(window.location.search).has('demo');
 const state = {
   connState: 'disconnected', // disconnected | connecting | connected | lost
   dev: null,
-  deviceState: null,        // { base, header, data, image? }
-  draftData: null,          // Uint8Array(248)
-  pendingMacros: new Map(), // controlId -> { events, mode, mods, mainKey, summary }
+  deviceState: null,        // { base, header, data, normalData, image? }
+  draftData: null,          // Uint8Array(248) — Game Mode config
+  draftNormalData: null,    // Uint8Array(160) — Normal Mode keymap (0x0020..0x00BF)
+  activeLayer: 'game',      // 'game' | 'normal'
+  pendingMacros: new Map(), // controlId -> { events, mode, mods, mainKey, summary } (Game Mode only)
   decodedMacros: new Map(), // slot -> { slot, addr, count, mode, events }
   selectedId: 'k1',
   activeTab: 'single',      // single | macro
@@ -185,11 +190,20 @@ function hideErrorAlert() {
 }
 
 // ==================== DIRTY CALCULATION ====================
-function isControlDirty(id) {
+function isControlDirty(id, layer = state.activeLayer) {
   if (!state.deviceState || !state.draftData) return false;
+  if (layer === 'normal') {
+    if (!state.deviceState.normalData || !state.draftNormalData) return false;
+    const off = normalControlOffset(id);
+    return state.deviceState.normalData[off] !== state.draftNormalData[off];
+  }
   if (state.pendingMacros.has(id)) return true;
   const off = controlOffset(id);
   return state.deviceState.data[off] !== state.draftData[off];
+}
+
+function isLayerDirty(layer) {
+  return K808_CONTROLS.some(ctrl => isControlDirty(ctrl.id, layer));
 }
 
 function isKnobDirty() {
@@ -207,8 +221,13 @@ function isRgbDirty() {
 function getDirtySummary() {
   const items = [];
   for (const ctrl of K808_CONTROLS) {
-    if (isControlDirty(ctrl.id)) {
-      items.push(ctrl.id === 'knob_press' ? 'KNOB' : `Phím ${ctrl.label}`);
+    if (isControlDirty(ctrl.id, 'game')) {
+      items.push(ctrl.id === 'knob_press' ? 'Game: KNOB' : `Phím ${ctrl.label}`);
+    }
+  }
+  for (const ctrl of K808_CONTROLS) {
+    if (isControlDirty(ctrl.id, 'normal')) {
+      items.push(ctrl.id === 'knob_press' ? 'Normal: KNOB' : `Normal: Phím ${ctrl.label}`);
     }
   }
   if (isKnobDirty()) items.push('Núm xoay');
@@ -229,7 +248,12 @@ function countUsedMacroSlots() {
 }
 
 // ==================== DISPLAY HELPERS ====================
-function getControlDisplay(ctrl) {
+function getControlDisplay(ctrl, layer = state.activeLayer) {
+  if (layer === 'normal') {
+    const code = state.draftNormalData ? state.draftNormalData[normalControlOffset(ctrl.id)] : ctrl.normalDefaultCode;
+    const lbl = keyLabel(code);
+    return { text: lbl, isMacro: false, mods: [], main: lbl, code };
+  }
   if (state.pendingMacros.has(ctrl.id)) {
     const pm = state.pendingMacros.get(ctrl.id);
     return {
@@ -314,8 +338,15 @@ function renderConnectionChrome() {
   // Disconnected vs Connected layout blocks
   $('disconnected-cta').hidden = hasDraft;
   $('draft-bar').hidden = !hasDraft;
+  $('layer-switcher').hidden = !hasDraft;
+  $('btn-layer-game').setAttribute('aria-pressed', String(state.activeLayer === 'game'));
+  $('btn-layer-normal').setAttribute('aria-pressed', String(state.activeLayer === 'normal'));
+  $('dot-layer-game').hidden = !isLayerDirty('game');
+  $('dot-layer-normal').hidden = !isLayerDirty('normal');
   $('pad-subtitle').textContent = hasDraft
-    ? 'Chọn 1 phím để chỉnh · Mọi thay đổi lưu trong bản nháp'
+    ? (state.activeLayer === 'normal'
+      ? 'Normal Mode (Layer 1 · phím đơn) · Nhấn KNOB trên máy để chuyển layer'
+      : 'Game Mode (Layer 2 · phím đơn & Macro) · Nhấn KNOB trên máy để chuyển layer')
     : 'Xem trước bố cục MKESPN K808';
 
   $('card-knob').classList.toggle('is-waiting', !hasDraft);
@@ -431,14 +462,15 @@ function renderInspector() {
   const disp = getControlDisplay(ctrl);
   const dirty = isControlDirty(ctrl.id);
   const isKnob = ctrl.id === 'knob_press';
+  const layerTag = state.activeLayer === 'normal' ? 'Normal Mode' : 'Game Mode';
 
   const mini = $('insp-mini-cap');
   mini.className = `mini-cap ${CAP_CLASS[ctrl.accent] ?? 'cap-white'}`;
   mini.textContent = ctrl.label;
 
   $('insp-sub-text').textContent = isKnob
-    ? 'Đang chọn · Nút nhấn núm xoay'
-    : `Đang chọn · Phím ${ctrl.label}`;
+    ? `${layerTag} · Nút nhấn núm xoay`
+    : `${layerTag} · Phím ${ctrl.label}`;
   $('insp-dirty-badge').hidden = !dirty;
   $('insp-main-title').textContent = isKnob && disp.code === 244 ? 'KBD Mode (mặc định)' : disp.text;
   $('insp-knob-note').hidden = !isKnob;
@@ -448,6 +480,11 @@ function renderInspector() {
   $('tab-btn-macro').setAttribute('aria-selected', String(state.activeTab === 'macro'));
   $('panel-single').hidden = state.activeTab !== 'single';
   $('panel-macro').hidden = state.activeTab !== 'macro';
+
+  // Macro tab unavailable in Normal Mode
+  const isNormal = state.activeLayer === 'normal';
+  $('macro-normal-note').hidden = !isNormal;
+  $('macro-editor-fields').hidden = isNormal;
 
   renderPalette();
   renderMacroTab();
@@ -466,8 +503,10 @@ function getFilteredKeys() {
 
 function renderPalette() {
   const ctrl = CONTROL_BY_ID[state.selectedId];
-  const curCode = state.draftData ? state.draftData[controlOffset(ctrl.id)] : -1;
-  const hasPendingMacro = state.pendingMacros.has(ctrl.id);
+  const curCode = state.activeLayer === 'normal'
+    ? (state.draftNormalData ? state.draftNormalData[normalControlOffset(ctrl.id)] : -1)
+    : (state.draftData ? state.draftData[controlOffset(ctrl.id)] : -1);
+  const hasPendingMacro = state.activeLayer === 'game' && state.pendingMacros.has(ctrl.id);
 
   // Category chips
   const chipsEl = $('cat-chips');
@@ -524,8 +563,13 @@ function renderPalette() {
     tile.addEventListener('click', () => {
       if (!state.draftData) return;
       hideToast();
-      state.pendingMacros.delete(state.selectedId);
-      state.draftData[controlOffset(state.selectedId)] = code;
+      if (state.activeLayer === 'normal') {
+        if (!state.draftNormalData) return;
+        state.draftNormalData[normalControlOffset(state.selectedId)] = code;
+      } else {
+        state.pendingMacros.delete(state.selectedId);
+        state.draftData[controlOffset(state.selectedId)] = code;
+      }
       renderAll();
     });
     grid.appendChild(tile);
@@ -702,6 +746,10 @@ window.addEventListener('beforeunload', beforeUnloadGuard);
 function createDemoDevice({ onProgress = () => {} } = {}) {
   const image = new Uint8Array(EEPROM_SIZE).fill(0xff);
   const base = 0x00e0;
+  // Seed real K808 Factory Header (0x0000..0x001F) + Normal Mode keymap (0x0020..0x00BF)
+  image.set(fromHex('b401b45023fa304b829b85108707101b0152514f5049151047460f01e0000100'), 0x00);
+  const normalDefaults = [0x59, 0x5a, 0x5b, 0x5c, 0x5d, 0x58, 0x61, 0x60, 0x5f, 0x5e, 0x62, 0x63, 0xf4, 0xe9];
+  normalDefaults.forEach((code, col) => { image[NORMAL_KEYMAP_ADDR + col * 8] = code; });
   image.set(fromHex('e11ee000f00f0000'), 0xd0);
   const cfg = fromHex(
     'c0f0bf0f1fff00f0700f00000f0000810101000000000000ca0bffff2801d801' +
@@ -735,27 +783,50 @@ function createDemoDevice({ onProgress = () => {} } = {}) {
       this.onProgress(120, CONFIG_SIZE);
       await sleep(80);
       this.onProgress(CONFIG_SIZE, CONFIG_SIZE);
-      return { base, header: image.slice(0xd0, 0xd8), data: image.slice(base, base + CONFIG_SIZE) };
+      return {
+        base,
+        header: image.slice(0xd0, 0xd8),
+        data: image.slice(base, base + CONFIG_SIZE),
+        normalData: image.slice(NORMAL_KEYMAP_ADDR, NORMAL_KEYMAP_ADDR + NORMAL_KEYMAP_SIZE),
+      };
     },
     async readFullSnapshot() {
       this.onProgress(4096, EEPROM_SIZE);
       await sleep(120);
       this.onProgress(EEPROM_SIZE, EEPROM_SIZE);
-      return { base, header: image.slice(0xd0, 0xd8), data: image.slice(base, base + CONFIG_SIZE), image: image.slice() };
+      return {
+        base,
+        header: image.slice(0xd0, 0xd8),
+        data: image.slice(base, base + CONFIG_SIZE),
+        normalData: image.slice(NORMAL_KEYMAP_ADDR, NORMAL_KEYMAP_ADDR + NORMAL_KEYMAP_SIZE),
+        image: image.slice(),
+      };
     },
-    async applyConfig(beforeSnap, afterData) {
+    async applyConfig(beforeSnap, afterData, afterNormalData = null) {
       this.onProgress(1, 2);
       await sleep(120);
       image.set(afterData, beforeSnap.base);
+      if (afterNormalData) image.set(afterNormalData, NORMAL_KEYMAP_ADDR);
       this.onProgress(2, 2);
-      return { base, header: image.slice(0xd0, 0xd8), data: image.slice(base, base + CONFIG_SIZE) };
+      return {
+        base,
+        header: image.slice(0xd0, 0xd8),
+        data: image.slice(base, base + CONFIG_SIZE),
+        normalData: image.slice(NORMAL_KEYMAP_ADDR, NORMAL_KEYMAP_ADDR + NORMAL_KEYMAP_SIZE),
+      };
     },
     async applyImageDiff(_beforeImg, afterImg, b) {
       this.onProgress(1, 2);
       await sleep(150);
       image.set(afterImg);
       this.onProgress(2, 2);
-      return { base: b, header: image.slice(0xd0, 0xd8), data: image.slice(b, b + CONFIG_SIZE), image: image.slice() };
+      return {
+        base: b,
+        header: image.slice(0xd0, 0xd8),
+        data: image.slice(b, b + CONFIG_SIZE),
+        normalData: image.slice(NORMAL_KEYMAP_ADDR, NORMAL_KEYMAP_ADDR + NORMAL_KEYMAP_SIZE),
+        image: image.slice(),
+      };
     },
   };
 }
@@ -861,6 +932,7 @@ async function reloadFromDevice({ preserveDraft = false } = {}) {
     state.deviceState = snap;
     if (!preserveDraft) {
       state.draftData = snap.data.slice();
+      state.draftNormalData = snap.normalData ? snap.normalData.slice() : null;
       state.pendingMacros.clear();
     }
     await decodeExistingMacrosFromDevice();
@@ -896,6 +968,7 @@ async function saveToDevice() {
       const full = await state.dev.readFullSnapshot();
       let nextImage = full.image.slice();
       nextImage.set(state.draftData, full.base);
+      if (state.draftNormalData) nextImage.set(state.draftNormalData, NORMAL_KEYMAP_ADDR);
 
       const plannedSlots = [];
       for (const [ctrlId, spec] of state.pendingMacros.entries()) {
@@ -915,6 +988,7 @@ async function saveToDevice() {
       renderWriteModal(steps, 3, 95, 'Đang đọc lại để kiểm chứng…');
       state.deviceState = verified;
       state.draftData = verified.data.slice();
+      state.draftNormalData = verified.normalData ? verified.normalData.slice() : null;
       state.pendingMacros.clear();
       await decodeExistingMacrosFromDevice();
       renderWriteModal(steps, 4, 100, 'Hoàn tất kiểm chứng.');
@@ -924,10 +998,11 @@ async function saveToDevice() {
         const pct = 25 + Math.round((cur / Math.max(1, total)) * 55);
         renderWriteModal(steps, 0, Math.min(80, pct), `Đang ghi block ${cur}/${total}…`);
       };
-      const verified = await state.dev.applyConfig(state.deviceState, state.draftData);
+      const verified = await state.dev.applyConfig(state.deviceState, state.draftData, state.draftNormalData);
       renderWriteModal(steps, 1, 95, 'Đang đọc lại để kiểm chứng…');
       state.deviceState = verified;
       state.draftData = verified.data.slice();
+      state.draftNormalData = verified.normalData ? verified.normalData.slice() : null;
       renderWriteModal(steps, 2, 100, 'Hoàn tất kiểm chứng.');
     }
 
@@ -960,6 +1035,8 @@ async function performDisconnect() {
   state.dev = null;
   state.deviceState = null;
   state.draftData = null;
+  state.draftNormalData = null;
+  state.activeLayer = 'game';
   state.pendingMacros.clear();
   state.decodedMacros.clear();
   state.connState = 'disconnected';
@@ -973,6 +1050,7 @@ async function performDisconnect() {
 function discardDraft() {
   if (!state.deviceState) return;
   state.draftData = state.deviceState.data.slice();
+  state.draftNormalData = state.deviceState.normalData ? state.deviceState.normalData.slice() : null;
   state.pendingMacros.clear();
   hideToast();
   addLog('Đã hủy các thay đổi trong bản nháp.');
@@ -982,13 +1060,21 @@ function discardDraft() {
 function applyFactoryDefaults() {
   if (!state.draftData) return;
   hideToast();
-  state.pendingMacros.clear();
-  for (const ctrl of K808_CONTROLS) {
-    state.draftData[controlOffset(ctrl.id)] = ctrl.defaultCode;
+  if (state.activeLayer === 'normal') {
+    if (!state.draftNormalData) return;
+    for (const ctrl of K808_CONTROLS) {
+      state.draftNormalData[normalControlOffset(ctrl.id)] = ctrl.normalDefaultCode;
+    }
+    addLog('Đã nạp keymap mặc định Normal Mode (KP 1–9, KP 0, KP ., KP Enter, Knob=KBD Mode) vào bản nháp.');
+  } else {
+    state.pendingMacros.clear();
+    for (const ctrl of K808_CONTROLS) {
+      state.draftData[controlOffset(ctrl.id)] = ctrl.defaultCode;
+    }
+    state.draftData = setWheel(state.draftData, 'up', 0);
+    state.draftData = setWheel(state.draftData, 'down', 1);
+    addLog('Đã nạp keymap mặc định Game Mode vào bản nháp (bấm "Lưu xuống K808" để ghi).');
   }
-  state.draftData = setWheel(state.draftData, 'up', 0);
-  state.draftData = setWheel(state.draftData, 'down', 1);
-  addLog('Đã nạp keymap mặc định K808 vào bản nháp (bấm "Lưu xuống K808" để ghi).');
   renderAll();
 }
 
@@ -1003,13 +1089,16 @@ function downloadBackup() {
     header_hex: toHex(state.deviceState.header),
     config_hex: toHex(state.deviceState.data),
   };
+  if (state.deviceState.normalData) {
+    doc.normal_keymap_hex = toHex(state.deviceState.normalData);
+  }
   const blob = new Blob([JSON.stringify(doc, null, 2)], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = `k808-backup-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.json`;
   a.click();
   URL.revokeObjectURL(a.href);
-  addLog('Đã tải file backup JSON.');
+  addLog('Đã tải file backup JSON (gồm cả Game Mode và Normal Mode).');
 }
 
 async function handleRestoreFile(file) {
@@ -1034,6 +1123,18 @@ async function handleRestoreFile(file) {
     next[24] = bytes[24];
     next[25] = bytes[25];
     state.draftData = next;
+
+    if (doc.normal_keymap_hex && state.draftNormalData) {
+      const nbytes = fromHex(doc.normal_keymap_hex);
+      if (nbytes.length === NORMAL_KEYMAP_SIZE) {
+        const nextNorm = state.draftNormalData.slice();
+        for (const ctrl of K808_CONTROLS) {
+          const off = normalControlOffset(ctrl.id);
+          nextNorm[off] = nbytes[off];
+        }
+        state.draftNormalData = nextNorm;
+      }
+    }
     hideErrorAlert();
     addLog(`Đã nạp cấu hình từ ${file.name} vào bản nháp (bấm "Lưu xuống K808" để ghi).`);
     renderAll();
@@ -1126,6 +1227,23 @@ function initControls() {
       renderMacroTab();
     });
   }
+
+  // Layer switcher (Game Mode <-> Normal Mode)
+  const switchLayer = layer => {
+    if (state.activeLayer === layer) return;
+    stopRecording();
+    state.activeLayer = layer;
+    if (layer === 'normal') state.activeTab = 'single';
+    else selectControl(state.selectedId);
+    renderAll();
+  };
+  $('btn-layer-game').addEventListener('click', () => switchLayer('game'));
+  $('btn-layer-normal').addEventListener('click', () => switchLayer('normal'));
+  $('btn-switch-to-game').addEventListener('click', () => {
+    switchLayer('game');
+    state.activeTab = 'macro';
+    renderInspector();
+  });
 
   // Tabs
   $('tab-btn-single').addEventListener('click', () => {

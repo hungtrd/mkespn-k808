@@ -160,6 +160,16 @@
           <div class="card-head">
             <div class="card-title-row">
               <h2 id="pad-heading" class="card-title">Bố cục phím</h2>
+              <div id="layer-switcher" class="layer-seg" role="group" aria-label="Chọn layer bàn phím" hidden>
+                <button id="btn-layer-game" class="layer-btn" type="button" aria-pressed="true">
+                  <span>Game Mode</span>
+                  <span id="dot-layer-game" class="layer-dirty-dot" hidden aria-hidden="true"></span>
+                </button>
+                <button id="btn-layer-normal" class="layer-btn" type="button" aria-pressed="false">
+                  <span>Normal Mode</span>
+                  <span id="dot-layer-normal" class="layer-dirty-dot" hidden aria-hidden="true"></span>
+                </button>
+              </div>
             </div>
             <span id="pad-subtitle" class="card-hint">Xem trước bố cục MKESPN K808</span>
           </div>
@@ -351,6 +361,16 @@
 
           <!-- TAB 2: SHORTCUT / MACRO -->
           <div id="panel-macro" class="inspector-body" role="tabpanel" aria-labelledby="tab-btn-macro" hidden>
+            <div id="macro-normal-note" class="warn-box" hidden>
+              <div>
+                <strong>Normal Mode không chạy được Macro.</strong> Firmware chỉ hỗ trợ phím đơn, Media, Chuột và LED ở chế độ này.
+                <div style="margin-top:8px;">
+                  <button id="btn-switch-to-game" class="btn btn-secondary btn-sm" type="button">Chuyển sang Game Mode</button>
+                </div>
+              </div>
+            </div>
+
+            <div id="macro-editor-fields" class="field-stack">
             <div class="field">
               <span class="field-label">Phím bổ trợ</span>
               <div id="mod-chips" class="mod-chips" role="group" aria-label="Chọn phím bổ trợ"></div>
@@ -408,6 +428,7 @@
 
             <div id="macro-slot-foot" class="inspector-foot">
               Đang dùng 0/20 macro slot. Lưu macro cần đọc lại toàn bộ EEPROM 8 KB, mất vài giây.
+            </div>
             </div>
           </div>
         </section>

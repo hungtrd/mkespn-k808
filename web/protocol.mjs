@@ -12,6 +12,8 @@ export const EEPROM_SIZE = 8192;
 export const CONFIG_SIZE = 0xf8; // 248 bytes
 export const KEYMAP_OFFSET = 0x48;
 export const WHEEL_OFFSET = 0x20;
+export const NORMAL_KEYMAP_ADDR = 0x0020; // Normal Mode keymap (160B, 20 cols x 8 rows)
+export const NORMAL_KEYMAP_SIZE = 160;
 
 export const MACRO_CODES = [
   ...Array.from({ length: 11 }, (_, i) => 0xa5 + i), // 0xA5..0xAF
@@ -23,19 +25,19 @@ export const MACRO_CODES = [
  * Row 2 is wired right-to-left on the PCB (ENTER=5, 9=6, 8=7, 7=8, 6=9).
  */
 export const K808_CONTROLS = [
-  { id: 'k1',         label: '1',     col: 0,  defaultCode: 30,  gridArea: 'k1',    accent: 'green' },
-  { id: 'k2',         label: '2',     col: 1,  defaultCode: 31,  gridArea: 'k2',    accent: 'white' },
-  { id: 'k3',         label: '3',     col: 2,  defaultCode: 32,  gridArea: 'k3',    accent: 'white' },
-  { id: 'k4',         label: '4',     col: 3,  defaultCode: 33,  gridArea: 'k4',    accent: 'white' },
-  { id: 'k5',         label: '5',     col: 4,  defaultCode: 34,  gridArea: 'k5',    accent: 'white' },
-  { id: 'k6',         label: '6',     col: 9,  defaultCode: 35,  gridArea: 'k6',    accent: 'white' },
-  { id: 'k7',         label: '7',     col: 8,  defaultCode: 36,  gridArea: 'k7',    accent: 'white' },
-  { id: 'k8',         label: '8',     col: 7,  defaultCode: 37,  gridArea: 'k8',    accent: 'white' },
-  { id: 'k9',         label: '9',     col: 6,  defaultCode: 38,  gridArea: 'k9',    accent: 'white' },
-  { id: 'kenter',     label: 'ENTER', col: 5,  defaultCode: 40,  gridArea: 'enter', accent: 'green' },
-  { id: 'k0',         label: '0',     col: 10, defaultCode: 39,  gridArea: 'k0',    accent: 'yellow' },
-  { id: 'kdot',       label: '.',     col: 11, defaultCode: 53,  gridArea: 'kdot',  accent: 'green' },
-  { id: 'knob_press', label: 'KNOB',  col: 12, defaultCode: 244, gridArea: 'knob',  accent: 'knob' },
+  { id: 'k1',         label: '1',     col: 0,  defaultCode: 30,  normalDefaultCode: 0x59, gridArea: 'k1',    accent: 'green' },
+  { id: 'k2',         label: '2',     col: 1,  defaultCode: 31,  normalDefaultCode: 0x5a, gridArea: 'k2',    accent: 'white' },
+  { id: 'k3',         label: '3',     col: 2,  defaultCode: 32,  normalDefaultCode: 0x5b, gridArea: 'k3',    accent: 'white' },
+  { id: 'k4',         label: '4',     col: 3,  defaultCode: 33,  normalDefaultCode: 0x5c, gridArea: 'k4',    accent: 'white' },
+  { id: 'k5',         label: '5',     col: 4,  defaultCode: 34,  normalDefaultCode: 0x5d, gridArea: 'k5',    accent: 'white' },
+  { id: 'k6',         label: '6',     col: 9,  defaultCode: 35,  normalDefaultCode: 0x5e, gridArea: 'k6',    accent: 'white' },
+  { id: 'k7',         label: '7',     col: 8,  defaultCode: 36,  normalDefaultCode: 0x5f, gridArea: 'k7',    accent: 'white' },
+  { id: 'k8',         label: '8',     col: 7,  defaultCode: 37,  normalDefaultCode: 0x60, gridArea: 'k8',    accent: 'white' },
+  { id: 'k9',         label: '9',     col: 6,  defaultCode: 38,  normalDefaultCode: 0x61, gridArea: 'k9',    accent: 'white' },
+  { id: 'kenter',     label: 'ENTER', col: 5,  defaultCode: 40,  normalDefaultCode: 0x58, gridArea: 'enter', accent: 'green' },
+  { id: 'k0',         label: '0',     col: 10, defaultCode: 39,  normalDefaultCode: 0x62, gridArea: 'k0',    accent: 'yellow' },
+  { id: 'kdot',       label: '.',     col: 11, defaultCode: 53,  normalDefaultCode: 0x63, gridArea: 'kdot',  accent: 'green' },
+  { id: 'knob_press', label: 'KNOB',  col: 12, defaultCode: 244, normalDefaultCode: 0xf4, gridArea: 'knob',  accent: 'knob' },
 ];
 
 export const CONTROL_BY_ID = Object.fromEntries(K808_CONTROLS.map(c => [c.id, c]));
@@ -123,6 +125,12 @@ export function controlOffset(id) {
   const ctrl = CONTROL_BY_ID[id];
   if (!ctrl) throw new Error(`Unknown control: ${id}`);
   return KEYMAP_OFFSET + ctrl.col * 8;
+}
+
+export function normalControlOffset(id) {
+  const ctrl = CONTROL_BY_ID[id];
+  if (!ctrl) throw new Error(`Unknown control: ${id}`);
+  return ctrl.col * 8;
 }
 
 export function wheelValue(data, dir) {
@@ -429,9 +437,10 @@ export class K808Device {
     return this.exclusive(async () => {
       const header = await this.readBlock(0xd0, 8);
       const base = baseFromHeader(header);
+      const normalData = await this.readRange(NORMAL_KEYMAP_ADDR, NORMAL_KEYMAP_SIZE);
       const data = await this.readRange(base, CONFIG_SIZE);
       if (new Set(data).size < 3) throw new Error('EEPROM config appears empty');
-      return { base, header, data };
+      return { base, header, data, normalData };
     });
   }
 
@@ -441,12 +450,19 @@ export class K808Device {
       const header = image.slice(0xd0, 0xd8);
       const base = baseFromHeader(header);
       const data = image.slice(base, base + CONFIG_SIZE);
+      const normalData = image.slice(NORMAL_KEYMAP_ADDR, NORMAL_KEYMAP_ADDR + NORMAL_KEYMAP_SIZE);
       if (new Set(data).size < 3) throw new Error('EEPROM image appears empty');
-      return { base, header, data, image };
+      return { base, header, data, normalData, image };
     });
   }
 
   async writeBlocks(blocks) {
+    // Safety guard: NEVER allow writes into factory header 0x0000..0x001F
+    for (const { address } of blocks) {
+      if (address < NORMAL_KEYMAP_ADDR) {
+        throw new Error(`Refusing to write protected factory header address 0x${address.toString(16)}`);
+      }
+    }
     try {
       await this.send(Uint8Array.of(REPORT_ID, 0x09, 0x41, 0, 0, 0, 0, 0));
       await this.wait(200);
@@ -468,9 +484,9 @@ export class K808Device {
   }
 
   /**
-   * Apply config-only changes (keymap, wheel, lighting) quickly (~0.5s) and verify.
+   * Apply config-only changes (Game keymap, Normal keymap, wheel, lighting) and verify.
    */
-  async applyConfig(beforeSnap, afterData) {
+  async applyConfig(beforeSnap, afterData, afterNormalData = null) {
     return this.exclusive(async () => {
       const base = beforeSnap.base;
       // Always replay control block (base + 0..7) so firmware latches changes immediately
@@ -488,13 +504,24 @@ export class K808Device {
           blocks.push({ address: base + off, data: afterData.slice(off, off + 8) });
         }
       }
+      if (afterNormalData && beforeSnap.normalData) {
+        for (let off = 0; off < NORMAL_KEYMAP_SIZE; off += 8) {
+          if (!equalBytes(beforeSnap.normalData.slice(off, off + 8), afterNormalData.slice(off, off + 8))) {
+            blocks.push({ address: NORMAL_KEYMAP_ADDR + off, data: afterNormalData.slice(off, off + 8) });
+          }
+        }
+      }
       await this.writeBlocks(blocks);
       const verifyHeader = await this.readBlock(0xd0, 8);
+      const verifyNormal = await this.readRange(NORMAL_KEYMAP_ADDR, NORMAL_KEYMAP_SIZE);
       const verifyData = await this.readRange(base, CONFIG_SIZE);
       if (!equalBytes(verifyData, afterData)) {
-        throw new Error('Verification mismatch after write! Please restore from backup.');
+        throw new Error('Verification mismatch after write (Game Mode)! Please restore from backup.');
       }
-      return { base, header: verifyHeader, data: verifyData };
+      if (afterNormalData && !equalBytes(verifyNormal, afterNormalData)) {
+        throw new Error('Verification mismatch after write (Normal Mode)! Please restore from backup.');
+      }
+      return { base, header: verifyHeader, data: verifyData, normalData: verifyNormal };
     });
   }
 
@@ -508,7 +535,7 @@ export class K808Device {
       const payloadStart = (table + 111) & ~7;
 
       const changedAddrs = [];
-      for (let a = 0; a < EEPROM_SIZE; a += 8) {
+      for (let a = NORMAL_KEYMAP_ADDR; a < EEPROM_SIZE; a += 8) {
         if (a === base) continue;
         if (!equalBytes(beforeImage.slice(a, a + 8), afterImage.slice(a, a + 8))) {
           changedAddrs.push(a);
@@ -533,7 +560,8 @@ export class K808Device {
         }
       }
       const data = afterImage.slice(base, base + CONFIG_SIZE);
-      return { base, header: afterImage.slice(0xd0, 0xd8), data, image: afterImage };
+      const normalData = afterImage.slice(NORMAL_KEYMAP_ADDR, NORMAL_KEYMAP_ADDR + NORMAL_KEYMAP_SIZE);
+      return { base, header: afterImage.slice(0xd0, 0xd8), data, normalData, image: afterImage };
     });
   }
 }

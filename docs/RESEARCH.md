@@ -180,6 +180,9 @@ Row 3: (  Knob  ) [     0 (c10)       ] [ . (c11)] [  (c5)  ]
   - **Xác nhận: Normal Mode (`0x0020..0x00BF`) GHI ĐƯỢC 100% qua HID Report `0x07`**, không bị write-protect!
   - **Lưu ý giao thức phát hiện thêm**: Không gửi lệnh thoát `07 20 00` trước khi đọc lại kiểm chứng (nếu gửi sớm, lần đọc ngay sau đó có thể trả `00 00`); chỉ gửi `07 20 00` ở cuối phiên sau khi đọc verify xong.
   - **Kết luận**: MKESPN K808 có **2 layer phần cứng hoàn chỉnh có thể sửa trực tiếp trên EEPROM** (Normal Mode tại `0x0020` cho phím đơn/media/LED/chuột; Game/Custom Mode tại `0x0128` cho cả phím đơn & macro), chuyển đổi tức thì bằng nút nhấn núm xoay `KBD Mode` (`0xF4`). Vùng `0x0000..0x001F` vẫn tuyệt đối cấm ghi.
+- **Tích hợp vào WebHID (`web/`)**:
+  - Cập nhật `web/protocol.mjs` để đọc/ghi và kiểm chứng song song Normal Mode (`0x0020..0x00BF`), kèm guard chặn cứng mọi thao tác ghi vào vùng header `0x0000..0x001F`.
+  - Thêm bộ chuyển layer `Game Mode` ↔ `Normal Mode` (kèm chấm dirty từng layer), tự khóa tab Tổ hợp phím khi ở Normal Mode, lưu/khôi phục cả 2 layer trong Backup JSON, và kiểm thử tự động thành công trên Chromium (CDP).
 
 ---
 
