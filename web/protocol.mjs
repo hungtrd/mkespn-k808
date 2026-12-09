@@ -484,13 +484,16 @@ export class K808Device {
   }
 
   /**
-   * Apply config-only changes (Game keymap, Normal keymap, wheel, lighting) and verify.
+   * Apply config-only changes (Game keymap, Normal keymap, wheel, lighting) and verify
+   * every written block (ignoring unrelated hardware-mutated bytes like live LED brightness).
    */
   async applyConfig(beforeSnap, afterData, afterNormalData = null) {
     return this.exclusive(async () => {
       const base = beforeSnap.base;
+      // Read live control block first so we don't clobber physical mode toggles (Game/Normal)
+      const liveCtrl = await this.readBlock(base, 8);
       // Always replay control block (base + 0..7) so firmware latches changes immediately
-      const blocks = [{ address: base, data: afterData.slice(0, 8) }];
+      const blocks = [{ address: base, data: liveCtrl, isReplay: true }];
       for (const off of [8, 24]) {
         if (!equalBytes(beforeSnap.data.slice(off, off + 8), afterData.slice(off, off + 8))) {
           blocks.push({ address: base + off, data: afterData.slice(off, off + 8) });
@@ -515,11 +518,25 @@ export class K808Device {
       const verifyHeader = await this.readBlock(0xd0, 8);
       const verifyNormal = await this.readRange(NORMAL_KEYMAP_ADDR, NORMAL_KEYMAP_SIZE);
       const verifyData = await this.readRange(base, CONFIG_SIZE);
-      if (!equalBytes(verifyData, afterData)) {
-        throw new Error('Verification mismatch after write (Game Mode)! Please restore from backup.');
-      }
-      if (afterNormalData && !equalBytes(verifyNormal, afterNormalData)) {
-        throw new Error('Verification mismatch after write (Normal Mode)! Please restore from backup.');
+
+      // Verify every modified block specifically
+      for (const b of blocks) {
+        if (b.isReplay) continue;
+        let actual;
+        if (b.address >= NORMAL_KEYMAP_ADDR && b.address + b.data.length <= NORMAL_KEYMAP_ADDR + NORMAL_KEYMAP_SIZE) {
+          const off = b.address - NORMAL_KEYMAP_ADDR;
+          actual = verifyNormal.slice(off, off + b.data.length);
+        } else if (b.address >= base && b.address + b.data.length <= base + CONFIG_SIZE) {
+          const off = b.address - base;
+          actual = verifyData.slice(off, off + b.data.length);
+        } else {
+          actual = await this.readBlock(b.address, b.data.length);
+        }
+        if (!equalBytes(actual, b.data)) {
+          throw new Error(
+            `Verification mismatch at 0x${b.address.toString(16)}: expected ${toHex(b.data)}, got ${toHex(actual)}`,
+          );
+        }
       }
       return { base, header: verifyHeader, data: verifyData, normalData: verifyNormal };
     });

@@ -156,6 +156,7 @@ Row 3: (  Knob  ) [     0 (c10)       ] [ . (c11)] [  (c5)  ]
    - WebHID không cho đọc Feature Report dài 16 byte như `ioctl(HIDIOCGFEATURE)` (vì descriptor khai báo 8 byte), nên WebHID lấy `base` bằng cách đọc trực tiếp 8 byte header tại địa chỉ EEPROM `0x00D0`.
 6. **Hàng 2 ma trận phím nối ngược từ phải sang trái**: `ENTER=col5, 9=col6, 8=col7, 7=col8, 6=col9` — đã xác nhận từ `KBconfig.ini` và EEPROM thực tế.
 7. **CI/CD GitHub Pages báo `HttpError: Not Found`**: Cần bật **Settings → Pages → Source: GitHub Actions** (và repo phải là **Public** nếu dùng tài khoản GitHub Free).
+8. **False-positive `Verification mismatch` khi bấm phím phần cứng trong lúc mở app**: Bấm phím cứng đổi độ sáng LED (`+0x18`), chế độ LED (`+0x19`) hoặc đổi Game/Normal Mode (`+0x00`) khiến firmware tự cập nhật byte tương ứng trong EEPROM. `applyConfig()` đã được sửa để đọc `liveCtrl` mới nhất trước khi replay và **chỉ verify đúng các block đã ghi** (kèm in rõ địa chỉ hex nếu thực sự lệch), sau đó đồng bộ lại trạng thái mới nhất từ thiết bị.
 
 ---
 
