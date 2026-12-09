@@ -141,6 +141,10 @@ Row 3: (  Knob  ) [     0 (c10)       ] [ . (c11)] [  (c5)  ]
 - `web/protocol.mjs`: Triển khai giao thức K201/K808 qua WebHID (`sendFeatureReport(7, 7B)` / `receiveFeatureReport(7)`), ánh xạ đúng 13 nút vật lý theo `KBconfig.ini`, hỗ trợ đọc/ghi keymap, núm xoay, đèn RGB, macro (tự động cấp phát slot & vùng trống trong EEPROM 8 KB), kiểm chứng sau ghi và gửi chuỗi finalize để bàn phím hoạt động ngay không cần rút cắm.
 - `web/index.html`, `web/style.css`, `web/app.mjs`: Giao diện mô phỏng đúng layout vật lý K808 (hàng 1 `1–5`, hàng 2 `6–9` + `ENTER` 2u dọc, hàng 3 `Knob` + `0` 2u ngang + `.`), hỗ trợ tìm phím, tạo tổ hợp phím (macro), chỉnh núm xoay/RGB, Backup/Restore JSON và Reset mặc định K808.
 - **Trạng thái**: Đã kiểm chứng hoạt động ổn định trên MKESPN K808 thật; đã bổ sung GitHub Actions workflow `.github/workflows/deploy-pages.yml` để publish static page `web/` trực tiếp lên GitHub Pages (không cần backend).
+- **Nâng cấp UI/UX (Style A · "Studio sáng")**:
+  - Viết lại toàn bộ `web/index.html`, `web/style.css`, `web/app.mjs` theo `design-handoff.md` (giữ nguyên 100% giao thức trong `web/protocol.mjs`).
+  - Bổ sung đầy đủ: 10 nhóm lọc phím & tìm kiếm nhanh, ghi tổ hợp trực tiếp từ bàn phím máy tính (`Ghi từ bàn phím`), modal tiến trình ghi EEPROM 4 bước (chặn `beforeunload`), menu `⋯`, modal hướng dẫn udev Linux (`70-mkespn-k808.rules` có nút sao chép & tải file `.rules`), drawer nhật ký kỹ thuật thu gọn có lọc `Tất cả / Cảnh báo & lỗi`, xác nhận ngắt kết nối khi còn thay đổi chưa lưu, phát hiện mất cáp USB, và bố cục responsive ngang hàng ở 1024px.
+  - Đã kiểm thử tự động trên Chromium headless qua CDP (`?demo=1`): 7/7 luồng tương tác & responsive 1024px đều pass với 0 lỗi JS/404.
 
 ### Các vấn đề gặp phải & lưu ý kỹ thuật quan trọng (dùng lại cho bản Rust + GPUI)
 1. **udev rule đặt tên `99-` không kích hoạt `uaccess`**: `73-seat-late.rules` của systemd-udev chạy ở thứ tự `73`, nên rule cấp quyền `TAG+="uaccess"` phải đặt số nhỏ hơn `73` (đã dùng `70-mkespn-k808.rules`).

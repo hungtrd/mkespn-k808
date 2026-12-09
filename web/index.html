@@ -3,137 +3,557 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>MKESPN K808 — WebHID Configurator</title>
+  <title>K808 Configurator — MKESPN · WebHID</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231B1D1A'/%3E%3Crect x='6' y='6' width='8' height='8' rx='2' fill='%2379C38C'/%3E%3Crect x='18' y='6' width='8' height='8' rx='2' fill='%23F2F3F7'/%3E%3Crect x='6' y='18' width='8' height='8' rx='2' fill='%23F6B81D'/%3E%3Crect x='18' y='18' width='8' height='8' rx='2' fill='%23F2F3F7'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="./style.css" />
 </head>
 <body>
+  <!-- TOPBAR -->
   <header class="topbar">
-    <div class="brand">
-      <h1>MKESPN K808</h1>
-      <span class="badge">30FA:2350 · WebHID</span>
+    <div class="brand-group">
+      <div class="brand">
+        <div class="logo-mark" aria-hidden="true">
+          <span></span><span></span><span></span><span></span>
+        </div>
+        <div>
+          <h1 class="brand-title">K808 Configurator</h1>
+          <div class="brand-sub">MKESPN · WebHID</div>
+        </div>
+      </div>
+
+      <div id="conn-badge" class="conn-badge" data-state="disconnected" aria-live="polite">
+        <span class="dot" aria-hidden="true"></span>
+        <span id="conn-badge-text">Chưa kết nối</span>
+      </div>
     </div>
-    <div class="toolbar">
-      <button id="btn-connect" class="btn primary">Kết nối K808</button>
-      <button id="btn-reload" class="btn" disabled>Đọc lại</button>
-      <button id="btn-apply" class="btn success" disabled>Lưu xuống K808</button>
-      <button id="btn-discard" class="btn" disabled>Hủy thay đổi</button>
-      <button id="btn-factory" class="btn" disabled>Mặc định K808</button>
-      <button id="btn-backup" class="btn" disabled>Tải Backup</button>
-      <label class="btn file-btn" id="lbl-restore">
-        Khôi phục
-        <input id="input-restore" type="file" accept=".json" disabled hidden />
-      </label>
+
+    <div class="topbar-actions">
+      <!-- Connected action order -->
+      <button id="btn-disconnect" class="btn btn-ghost" hidden>Ngắt kết nối</button>
+      <span id="div-connected" class="v-divider" aria-hidden="true" hidden></span>
+
+      <button id="btn-discard" class="btn btn-secondary" disabled>Hủy thay đổi</button>
+      <button id="btn-save" class="btn btn-primary" disabled>
+        <span>Lưu xuống K808</span>
+        <span id="save-count" class="count-pill" hidden>0</span>
+      </button>
+
+      <!-- Disconnected action order -->
+      <span id="div-disconnected" class="v-divider" aria-hidden="true"></span>
+      <button id="btn-connect" class="btn btn-primary">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/>
+        </svg>
+        <span>Kết nối K808</span>
+      </button>
+
+      <div class="menu-wrap">
+        <button id="btn-menu" class="btn btn-icon" aria-label="Thêm tùy chọn" aria-haspopup="menu" aria-expanded="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+            <circle cx="5" cy="12" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/><circle cx="19" cy="12" r="1.3" fill="currentColor"/>
+          </svg>
+        </button>
+
+        <div id="more-menu" class="dropdown-menu" role="menu" hidden>
+          <button id="menu-reload" class="menu-item" role="menuitem" disabled>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/>
+            </svg>
+            <span><span class="menu-item-title">Đọc lại từ thiết bị</span></span>
+          </button>
+
+          <button id="menu-factory" class="menu-item" role="menuitem" disabled>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>
+            </svg>
+            <span>
+              <span class="menu-item-title">Khôi phục mặc định K808</span>
+              <span class="menu-item-sub">Nạp 1–9, 0, ., Enter, Knob = KBD Mode vào bản nháp</span>
+            </span>
+          </button>
+
+          <div class="menu-sep" role="separator"></div>
+
+          <button id="menu-backup" class="menu-item" role="menuitem" disabled>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
+            </svg>
+            <span><span class="menu-item-title">Tải backup (.json)</span></span>
+          </button>
+
+          <button id="menu-restore" class="menu-item" role="menuitem">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>
+            </svg>
+            <span><span class="menu-item-title">Nạp từ backup (.json)</span></span>
+          </button>
+
+          <div class="menu-sep" role="separator"></div>
+
+          <button id="menu-udev" class="menu-item" role="menuitem">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/>
+            </svg>
+            <span><span class="menu-item-title">Trợ giúp Linux (udev)</span></span>
+          </button>
+        </div>
+      </div>
     </div>
   </header>
 
-  <div id="status-bar" class="status-bar">
-    <span id="status-text">Chưa kết nối. Nhấn "Kết nối K808" (dùng Chrome / Chromium / Brave).</span>
-    <div class="progress-wrap" id="progress-wrap" hidden>
-      <div class="progress-bar" id="progress-bar"></div>
+  <input id="input-restore" type="file" accept=".json" hidden />
+
+  <!-- UNSUPPORTED BROWSER BANNER -->
+  <div id="unsupported-banner" class="banner" role="alert" hidden>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>
+    </svg>
+    <span><strong>Trình duyệt này chưa hỗ trợ WebHID.</strong> Hãy mở trang này bằng Google Chrome, Chromium, Brave hoặc Microsoft Edge.</span>
+  </div>
+
+  <!-- MAIN WORKSPACE -->
+  <main class="main-wrap">
+    <!-- INLINE READ PROGRESS -->
+    <div id="inline-progress" class="inline-progress" hidden>
+      <div class="inline-progress-head">
+        <span id="inline-progress-label">Đang đọc EEPROM — đừng rút cáp USB</span>
+        <span id="inline-progress-meta" class="inline-progress-meta">0%</span>
+      </div>
+      <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="inline-progress-bar-wrap">
+        <div id="inline-progress-fill" class="progress-fill"></div>
+      </div>
+    </div>
+
+    <!-- ERROR ALERT -->
+    <div id="error-alert" class="alert-error" role="alert" hidden>
+      <div class="alert-error-head">
+        <div>
+          <div class="alert-error-title">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
+            </svg>
+            <span id="error-title">Không thể lưu cấu hình</span>
+          </div>
+          <p id="error-body" class="alert-error-body"></p>
+        </div>
+        <button id="btn-close-error" class="btn btn-ghost btn-sm" aria-label="Đóng thông báo lỗi">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </div>
+      <div class="alert-error-actions">
+        <button id="btn-retry-save" class="btn btn-danger btn-sm" hidden>Thử lưu lại</button>
+        <button id="btn-error-restore" class="btn btn-danger-outline btn-sm">Nạp từ backup</button>
+        <button id="btn-error-log" class="link-btn">Xem nhật ký</button>
+      </div>
+    </div>
+
+    <div class="workspace-row">
+      <!-- LEFT COLUMN -->
+      <div class="left-col">
+        <!-- KEYPAD CARD -->
+        <section class="card" aria-labelledby="pad-heading">
+          <div class="card-head">
+            <div class="card-title-row">
+              <h2 id="pad-heading" class="card-title">Bố cục phím</h2>
+            </div>
+            <span id="pad-subtitle" class="card-hint">Xem trước bố cục MKESPN K808</span>
+          </div>
+
+          <div class="pad-stage">
+            <div id="pad-case" class="pad-case"></div>
+
+            <div id="disconnected-cta" class="disconnected-cta">
+              <p>Cắm bàn phím MKESPN K808 qua cáp USB-C rồi kết nối để đọc keymap hiện tại và chỉnh sửa.</p>
+              <button id="btn-connect-stage" class="btn btn-primary">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/>
+                </svg>
+                <span>Kết nối K808</span>
+              </button>
+            </div>
+          </div>
+
+          <div id="draft-bar" class="draft-bar is-clean" hidden>
+            <div class="draft-bar-left" id="draft-bar-left"></div>
+            <div class="draft-legend" id="draft-bar-right"></div>
+          </div>
+        </section>
+
+        <!-- KNOB & RGB CARDS -->
+        <div class="settings-grid">
+          <!-- KNOB CARD -->
+          <section id="card-knob" class="card is-waiting" aria-labelledby="knob-heading">
+            <div class="card-head">
+              <div class="card-title-row">
+                <h3 id="knob-heading" class="card-title-sm">Núm xoay</h3>
+                <span id="badge-knob-dirty" class="dirty-pill" hidden>Chưa lưu</span>
+              </div>
+              <span class="card-hint">8 hành động cố định</span>
+            </div>
+
+            <div id="knob-waiting">
+              <p class="field-note">Kết nối K808 để chỉnh hành động khi xoay núm theo chiều kim đồng hồ và ngược chiều.</p>
+              <div class="waiting-skeleton" aria-hidden="true">
+                <div class="skel-bar"></div>
+                <div class="skel-bar"></div>
+              </div>
+            </div>
+
+            <div id="knob-controls" class="field-stack" hidden>
+              <label class="field">
+                <span class="field-label">Xoay phải · CW</span>
+                <span class="select-wrap">
+                  <select id="wheel-up"></select>
+                  <svg class="select-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+                </span>
+              </label>
+
+              <label class="field">
+                <span class="field-label">Xoay trái · CCW</span>
+                <span class="select-wrap">
+                  <select id="wheel-down"></select>
+                  <svg class="select-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+                </span>
+              </label>
+
+              <p class="field-note">Xoay núm chỉ chọn được 8 hành động có sẵn của firmware. Muốn gán phím/tổ hợp tự do, chọn nút nhấn <strong>KNOB</strong> trên hình.</p>
+            </div>
+          </section>
+
+          <!-- RGB CARD -->
+          <section id="card-rgb" class="card is-waiting" aria-labelledby="rgb-heading">
+            <div class="card-head">
+              <div class="card-title-row">
+                <h3 id="rgb-heading" class="card-title-sm">Đèn nền RGB</h3>
+                <span id="badge-rgb-dirty" class="dirty-pill" hidden>Chưa lưu</span>
+              </div>
+              <span class="card-hint">13 chế độ</span>
+            </div>
+
+            <div id="rgb-waiting">
+              <p class="field-note">Kết nối K808 để đổi hiệu ứng đèn nền, độ sáng và tốc độ chuyển động.</p>
+              <div class="waiting-skeleton" aria-hidden="true">
+                <div class="skel-bar"></div>
+                <div class="skel-bar"></div>
+              </div>
+            </div>
+
+            <div id="rgb-controls" class="field-stack" hidden>
+              <label class="field">
+                <span class="field-label">Chế độ đèn</span>
+                <span class="select-wrap">
+                  <select id="rgb-mode"></select>
+                  <svg class="select-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+                </span>
+              </label>
+
+              <label class="field">
+                <span class="field-label-row">
+                  <span class="field-label">Độ sáng</span>
+                  <span id="rgb-brightness-val" class="mono-val">3 / 6</span>
+                </span>
+                <input id="rgb-brightness" type="range" min="0" max="6" step="1" value="3" />
+              </label>
+
+              <label class="field">
+                <span class="field-label-row">
+                  <span class="field-label">Tốc độ</span>
+                  <span id="rgb-speed-val" class="mono-val">3 / 6</span>
+                </span>
+                <input id="rgb-speed" type="range" min="0" max="6" step="1" value="3" />
+              </label>
+            </div>
+          </section>
+        </div>
+      </div>
+
+      <!-- RIGHT COLUMN: INSPECTOR -->
+      <aside class="inspector-col">
+        <!-- Disconnected 3-step guide -->
+        <section id="inspector-disconnected" class="card">
+          <div class="card-head">
+            <h2 class="card-title">Bắt đầu nhanh</h2>
+          </div>
+          <ol class="guide-steps">
+            <li class="guide-step">
+              <span class="step-num">1</span>
+              <div>
+                <h4>Cắm cáp USB-C</h4>
+                <p>Cắm trực tiếp MKESPN K808 vào máy tính. Nếu dùng Linux, cần thêm quy tắc udev 1 lần.</p>
+              </div>
+            </li>
+            <li class="guide-step">
+              <span class="step-num">2</span>
+              <div>
+                <h4>Chọn thiết bị trong trình duyệt</h4>
+                <p>Bấm <strong>Kết nối K808</strong> và chọn <code>INSTANT USB Keyboard</code> trong hộp thoại WebHID.</p>
+              </div>
+            </li>
+            <li class="guide-step">
+              <span class="step-num">3</span>
+              <div>
+                <h4>Chỉnh keymap &amp; lưu vào EEPROM</h4>
+                <p>Mọi chỉnh sửa nằm trong bản nháp cho tới khi bạn bấm <strong>Lưu xuống K808</strong>. Thiết lập lưu trực tiếp trên bàn phím.</p>
+              </div>
+            </li>
+          </ol>
+        </section>
+
+        <!-- Connected Inspector -->
+        <section id="inspector-connected" class="inspector-card" hidden>
+          <div class="inspector-head">
+            <div id="insp-mini-cap" class="mini-cap cap-green">1</div>
+            <div class="inspector-head-info">
+              <div class="inspector-sub">
+                <span id="insp-sub-text">Đang chọn · Phím 1</span>
+                <span id="insp-dirty-badge" class="dirty-pill" hidden>Chưa lưu</span>
+              </div>
+              <h2 id="insp-main-title" class="inspector-main">—</h2>
+              <p id="insp-knob-note" class="inspector-knob-note" hidden>
+                Đây là chức năng khi <strong>nhấn</strong> núm xoay. Chiều xoay trái/phải chỉnh ở thẻ <strong>Núm xoay</strong> bên trái.
+              </p>
+            </div>
+          </div>
+
+          <div class="seg-tabs" role="tablist" aria-label="Loại gán phím">
+            <button id="tab-btn-single" class="seg-tab" role="tab" aria-selected="true" aria-controls="panel-single">Phím đơn &amp; Media</button>
+            <button id="tab-btn-macro" class="seg-tab" role="tab" aria-selected="false" aria-controls="panel-macro">Tổ hợp phím</button>
+          </div>
+
+          <!-- TAB 1: SINGLE KEY & MEDIA -->
+          <div id="panel-single" class="inspector-body" role="tabpanel" aria-labelledby="tab-btn-single">
+            <div class="search-wrap">
+              <label for="key-search" class="sr-only">Tìm phím</label>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+              </svg>
+              <input id="key-search" class="search-input" type="search" placeholder="Tìm: f13, mute, vol, led…" />
+            </div>
+
+            <div id="cat-chips" class="cat-chips" role="group" aria-label="Lọc theo nhóm phím"></div>
+
+            <div class="palette-meta">
+              <span id="palette-count">0 phím</span>
+              <span id="palette-hint">Bấm để gán</span>
+            </div>
+
+            <div id="key-grid" class="key-grid"></div>
+
+            <div class="inspector-foot">
+              Chọn xong chỉ đổi trong bản nháp. Bấm <strong>"Lưu xuống K808"</strong> để ghi vào thiết bị.
+            </div>
+          </div>
+
+          <!-- TAB 2: SHORTCUT / MACRO -->
+          <div id="panel-macro" class="inspector-body" role="tabpanel" aria-labelledby="tab-btn-macro" hidden>
+            <div class="field">
+              <span class="field-label">Phím bổ trợ</span>
+              <div id="mod-chips" class="mod-chips" role="group" aria-label="Chọn phím bổ trợ"></div>
+            </div>
+
+            <div class="field">
+              <span class="field-label">Phím chính</span>
+              <div class="main-key-row">
+                <span id="macro-select-wrap" class="select-wrap">
+                  <select id="macro-key" aria-label="Phím chính cho tổ hợp"></select>
+                  <svg class="select-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+                </span>
+                <div id="rec-live-box" class="rec-box" aria-live="polite" hidden>
+                  <span class="rec-dot" aria-hidden="true"></span>
+                  <span>Đang nghe… nhấn tổ hợp trên bàn phím máy tính</span>
+                </div>
+                <button id="btn-record-chord" class="btn btn-secondary" type="button">
+                  <span class="rec-dot" aria-hidden="true"></span>
+                  <span id="btn-record-text">Ghi từ bàn phím</span>
+                </button>
+              </div>
+            </div>
+
+            <fieldset class="radio-group" id="macro-mode-group">
+              <legend>Chế độ lặp</legend>
+              <label class="radio-card is-checked">
+                <span class="radio-card-left">
+                  <input type="radio" name="macro-mode" value="repeat" checked />
+                  <span>1 lần</span>
+                </span>
+                <span class="radio-sub">Repeat ×1</span>
+              </label>
+              <label class="radio-card">
+                <span class="radio-card-left">
+                  <input type="radio" name="macro-mode" value="while-held" />
+                  <span>Lặp khi giữ</span>
+                </span>
+                <span class="radio-sub">While held</span>
+              </label>
+              <label class="radio-card">
+                <span class="radio-card-left">
+                  <input type="radio" name="macro-mode" value="until-click" />
+                  <span>Lặp đến khi bấm lại</span>
+                </span>
+                <span class="radio-sub">Until click</span>
+              </label>
+            </fieldset>
+
+            <div class="field">
+              <span class="field-label">Xem trước</span>
+              <div id="macro-preview-tray" class="preview-tray"></div>
+            </div>
+
+            <button id="btn-apply-macro" class="btn btn-dark" type="button">Áp dụng tổ hợp cho phím này</button>
+
+            <div id="macro-slot-foot" class="inspector-foot">
+              Đang dùng 0/20 macro slot. Lưu macro cần đọc lại toàn bộ EEPROM 8 KB, mất vài giây.
+            </div>
+          </div>
+        </section>
+      </aside>
+    </div>
+
+    <!-- COLLAPSIBLE LOG BAR -->
+    <section class="log-bar" aria-label="Nhật ký kỹ thuật">
+      <div class="log-summary-row">
+        <button id="btn-toggle-log" class="log-toggle-btn" aria-expanded="false" aria-controls="log-drawer">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="9 18 15 12 9 6"/>
+          </svg>
+          <span class="log-toggle-title">Nhật ký kỹ thuật</span>
+          <span id="log-latest" class="log-latest">Sẵn sàng kết nối WebHID.</span>
+        </button>
+
+        <button id="btn-open-udev-link" class="link-btn" type="button">Linux không mở được thiết bị?</button>
+      </div>
+
+      <div id="log-drawer" class="log-drawer" hidden>
+        <div class="log-toolbar">
+          <div class="log-filter-seg" role="group" aria-label="Lọc mức nhật ký">
+            <button id="log-filter-all" class="log-filter-btn" aria-pressed="true">Tất cả</button>
+            <button id="log-filter-warn" class="log-filter-btn" aria-pressed="false">Cảnh báo &amp; lỗi</button>
+          </div>
+          <div style="display:flex;gap:8px;">
+            <button id="btn-copy-log" class="btn btn-secondary btn-sm">Sao chép</button>
+            <button id="btn-clear-log" class="btn btn-secondary btn-sm">Xóa</button>
+          </div>
+        </div>
+        <div id="log-list" class="log-list" role="log" aria-live="polite"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- MODAL: WRITING EEPROM (BLOCKING, NO CANCEL) -->
+  <div id="modal-writing" class="scrim" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="writing-title">
+      <div class="modal-head">
+        <div class="modal-head-left">
+          <div class="modal-spinner" aria-hidden="true"></div>
+          <div>
+            <h2 id="writing-title" class="modal-title">Đang ghi xuống K808</h2>
+            <p id="writing-sub" class="modal-sub">Đang đồng bộ bản nháp vào bộ nhớ EEPROM…</p>
+          </div>
+        </div>
+      </div>
+
+      <div>
+        <div class="modal-progress-head">
+          <span id="writing-step-label">Đang chuẩn bị…</span>
+          <span id="writing-pct" class="mono-val">0%</span>
+        </div>
+        <div id="writing-progress-wrap" class="modal-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+          <div id="writing-progress-fill" class="progress-fill"></div>
+        </div>
+      </div>
+
+      <ul id="writing-steps" class="step-list"></ul>
+
+      <div class="warn-box">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>
+        </svg>
+        <span><strong>Đừng rút cáp USB hay đóng tab</strong> cho đến khi quá trình ghi và kiểm chứng hoàn tất.</span>
+      </div>
     </div>
   </div>
 
-  <main class="workspace">
-    <section class="board-panel">
-      <div class="pad-case" id="pad-case">
-        <!-- Keys rendered by app.mjs matching exact K808 physical layout -->
+  <!-- MODAL: LINUX UDEV HELP -->
+  <div id="modal-udev" class="scrim" hidden>
+    <div class="modal-card modal-wide" role="dialog" aria-modal="true" aria-labelledby="udev-title">
+      <div class="modal-head">
+        <div>
+          <h2 id="udev-title" class="modal-title">Cho phép trình duyệt mở K808 trên Linux</h2>
+          <p class="modal-sub">Linux mặc định khóa quyền đọc/ghi thiết bị hidraw. Chỉ cần cấu hình udev 1 lần.</p>
+        </div>
+        <button id="btn-close-udev" class="btn btn-icon" aria-label="Đóng hộp thoại">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
       </div>
 
-      <div class="knob-row">
-        <div class="card compact">
-          <h3>Núm xoay (Encoder)</h3>
-          <div class="form-grid">
-            <label>
-              <span>Xoay lên / Phải (CW)</span>
-              <select id="wheel-up" disabled></select>
-            </label>
-            <label>
-              <span>Xoay xuống / Trái (CCW)</span>
-              <select id="wheel-down" disabled></select>
-            </label>
-          </div>
-        </div>
-
-        <div class="card compact">
-          <h3>Đèn nền RGB</h3>
-          <div class="form-grid three">
-            <label>
-              <span>Chế độ</span>
-              <select id="rgb-mode" disabled></select>
-            </label>
-            <label>
-              <span>Độ sáng (0–6)</span>
-              <input id="rgb-brightness" type="range" min="0" max="6" value="3" disabled />
-            </label>
-            <label>
-              <span>Tốc độ (0–6)</span>
-              <input id="rgb-speed" type="range" min="0" max="6" value="3" disabled />
-            </label>
-          </div>
+      <div class="field">
+        <span class="field-label">1. Tạo file quy tắc udev (đặt số 70- để chạy trước rule 73-seat-late)</span>
+        <div class="code-block-wrap">
+          <code id="udev-cmd-1">echo 'KERNEL=="hidraw*", ATTRS{idVendor}=="30fa", ATTRS{idProduct}=="2350", MODE="0660", TAG+="uaccess"' | sudo tee /etc/udev/rules.d/70-mkespn-k808.rules</code>
+          <button class="btn-copy-code" data-copy="udev-cmd-1" type="button">Sao chép</button>
         </div>
       </div>
 
-      <div class="card log-card">
-        <div class="log-head">
-          <h3>Nhật ký</h3>
-          <button id="btn-clear-log" class="btn small">Xóa</button>
-        </div>
-        <pre id="log-output" class="log-output"></pre>
-      </div>
-    </section>
-
-    <aside class="editor-panel">
-      <div class="card">
-        <div class="editor-header">
-          <div>
-            <div class="eyebrow">Phím đang chọn</div>
-            <h2 id="sel-title">Chưa chọn phím</h2>
-          </div>
-          <div id="sel-current" class="pill">—</div>
-        </div>
-
-        <div class="tabs">
-          <button class="tab active" data-tab="single">Phím đơn / Media / LED</button>
-          <button class="tab" data-tab="shortcut">Tổ hợp phím (Macro)</button>
-        </div>
-
-        <div id="tab-single" class="tab-body">
-          <input id="key-search" type="search" placeholder="Tìm phím (vd: F13, Ctrl, Mute, Copy, Enter...)" disabled />
-          <div id="key-palette" class="key-palette"></div>
-        </div>
-
-        <div id="tab-shortcut" class="tab-body" hidden>
-          <p class="hint">
-            Tạo nhanh tổ hợp phím (ví dụ <code>Ctrl + Shift + T</code>, <code>Super + Shift + M</code>).
-            App sẽ tự đọc toàn bộ EEPROM 8 KB khi lưu macro để bảo vệ các macro đang có.
-          </p>
-          <div class="mod-row">
-            <label class="chip"><input type="checkbox" value="224" class="mod-chk" /> L-Ctrl</label>
-            <label class="chip"><input type="checkbox" value="225" class="mod-chk" /> L-Shift</label>
-            <label class="chip"><input type="checkbox" value="226" class="mod-chk" /> L-Alt</label>
-            <label class="chip"><input type="checkbox" value="227" class="mod-chk" /> L-Super</label>
-            <label class="chip"><input type="checkbox" value="231" class="mod-chk" /> R-Super</label>
-          </div>
-          <div class="form-grid">
-            <label>
-              <span>Phím chính</span>
-              <select id="macro-key" disabled></select>
-            </label>
-            <label>
-              <span>Chế độ lặp</span>
-              <select id="macro-mode" disabled>
-                <option value="repeat">1 lần (Repeat x1)</option>
-                <option value="while-held">Lặp khi giữ (While held)</option>
-                <option value="until-click">Lặp đến khi bấm lại</option>
-              </select>
-            </label>
-          </div>
-          <button id="btn-set-macro" class="btn primary full" disabled>Gán tổ hợp cho phím này</button>
-          <div id="macro-preview" class="macro-preview"></div>
+      <div class="field">
+        <span class="field-label">2. Nạp lại quy tắc udev</span>
+        <div class="code-block-wrap">
+          <code id="udev-cmd-2">sudo udevadm control --reload-rules &amp;&amp; sudo udevadm trigger --subsystem-match=hidraw</code>
+          <button class="btn-copy-code" data-copy="udev-cmd-2" type="button">Sao chép</button>
         </div>
       </div>
-    </aside>
-  </main>
+
+      <div class="field">
+        <span class="field-label">3. Kết nối lại</span>
+        <p class="field-note">Rút cáp K808, cắm lại, rồi bấm <strong>Kết nối K808</strong>.</p>
+      </div>
+
+      <div class="modal-foot">
+        <button id="btn-download-rules" class="btn btn-secondary" type="button">Tải file .rules</button>
+        <button id="btn-udev-ok" class="btn btn-primary" type="button">Đã hiểu</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: CONFIRM DISCONNECT WHEN DIRTY -->
+  <div id="modal-confirm-disconnect" class="scrim" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="confirm-dc-title">
+      <div class="modal-head">
+        <div>
+          <h2 id="confirm-dc-title" class="modal-title">Ngắt kết nối khi còn thay đổi chưa lưu?</h2>
+          <p class="modal-sub">Các chỉnh sửa trong bản nháp chưa được ghi xuống K808 sẽ bị hủy nếu bạn ngắt kết nối ngay.</p>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button id="btn-stay-connected" class="btn btn-secondary" type="button">Ở lại</button>
+        <button id="btn-confirm-disconnect" class="btn btn-primary" type="button">Ngắt kết nối</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- SUCCESS TOAST -->
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden>
+    <div class="toast-icon" aria-hidden="true">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+        <polyline points="20 6 9 17 4 12"/>
+      </svg>
+    </div>
+    <div class="toast-body">
+      <div id="toast-title" class="toast-title">Đã lưu &amp; kiểm chứng thành công</div>
+      <div id="toast-sub" class="toast-sub">Bấm thử ngay trên K808.</div>
+    </div>
+    <button id="btn-close-toast" class="toast-close" aria-label="Đóng thông báo">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+        <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+      </svg>
+    </button>
+  </div>
 
   <script type="module" src="./app.mjs"></script>
 </body>
